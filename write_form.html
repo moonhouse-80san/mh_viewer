@@ -1,0 +1,106 @@
+<include target="_header.html" />
+<main class="vrs-main vrs-write">
+	<h1 class="vrs-hero-t"><!--@if($oDocument->isExists())-->글 수정<!--@else-->새 글 쓰기<!--@end--></h1>
+<form action="./" method="post" onsubmit="return procFilter(this, window.insert)" class="board_write">
+	{@ $vrs_back_url = getUrl('', 'mid', $mid, 'document_srl', $oDocument->isExists() ? $oDocument->document_srl : ''); }
+	<input type="hidden" name="mid" value="{$mid}" />
+	<input type="hidden" name="content" value="{$oDocument->getContentText()}" />
+	<input type="hidden" name="document_srl" value="{$document_srl}" />
+	<div class="write_header">
+		<select name="category_srl" cond="$module_info->use_category=='Y'">
+			<option value="">{$lang->category}</option>
+			<!--@foreach($category_list as $val)-->
+			<option value="{$val->category_srl}" disabled="disabled"|cond="!$val->grant" selected="selected"|cond="$val->grant && (($val->selected && !$oDocument->get('category_srl')) || $val->category_srl == $oDocument->get('category_srl'))">
+				{str_repeat('&nbsp;&nbsp;', $val->depth)} {$val->title} ({$val->document_count})
+			</option>
+			<!--@end-->
+		</select>
+		<input cond="$oDocument->getTitleText()" type="text" name="title" class="iText" title="{$lang->title}" value="{escape($oDocument->getTitleText(), false)}" />
+		<input cond="!$oDocument->getTitleText()" type="text" name="title" class="iText" title="{$lang->title}" />
+		<!--@if($grant->manager)-->
+			<select name="is_notice">
+				<option value="N" selected="selected"|cond="$oDocument->get('is_notice') === 'N'">{$lang->not_notice}</option>
+				<option value="Y" selected="selected"|cond="$oDocument->get('is_notice') === 'Y'">{$lang->notice}</option>
+				<option value="A" selected="selected"|cond="$oDocument->get('is_notice') === 'A'">{$lang->notice_all}</option>
+			</select>
+		<!--@end-->
+	</div>
+    <div class="exForm" cond="count($extra_keys)">
+		<table cond="count($extra_keys)" border="1" cellspacing="0" summary="Extra Form">
+			<caption><em>*</em> : {$lang->is_required}</caption>
+			<tr loop="$extra_keys=>$key,$val">
+				<th scope="row"><em cond="$val->is_required=='Y'">*</em> {$val->name}</th>
+				<td>{$val->getFormHTML()}</td>
+			</tr>
+		</table>
+	</div>
+    <div class="write_editor">
+		{$oDocument->getEditor()}
+	</div>
+	<div class="write_footer">
+		<div class="write_option">
+			<block cond="$grant->manager">
+				<input type="checkbox" name="title_bold" id="title_bold" class="iCheck" value="Y" checked="checked"|cond="$oDocument->get('title_bold')=='Y'" />
+				<label for="title_bold">{$lang->title_bold}</label>
+			</block>
+			<input cond="$module_info->secret=='Y'" type="checkbox" name="is_secret" class="iCheck" value="Y" checked="checked"|cond="$oDocument->isSecret()" id="is_secret" />
+			<label cond="$module_info->secret=='Y'" for="is_secret">{$lang->secret}</label>
+            <input type="checkbox" name="comment_status" class="iCheck" value="ALLOW" checked="checked"|cond="$oDocument->allowComment()" id="comment_status" />
+            <label for="comment_status">{$lang->allow_comment}</label>
+			<!--@if($vrs_is_manager)-->
+			{@
+				/* 지금 글이 '관리자 전용'(비공개) 상태인가.
+				   라이믹스 코어는 저장할 때 상태를 PUBLIC/SECRET 으로 덮어쓰므로,
+				   '관리자 전용'은 저장 뒤 스킨이 hold.php 로 PRIVATE 로 바꾼다. */
+				$vrs_admin_status = ($mi->admin_status && !in_array($mi->admin_status, array('PUBLIC', 'SECRET'))) ? $mi->admin_status : 'PRIVATE';
+				$vrs_is_held = ($oDocument->isExists() && $oDocument->get('status') === $vrs_admin_status);
+			}
+			<span class="vrs-status-pick" role="radiogroup" aria-label="게시 상태">
+				<input type="radio" name="vrs_hold" value="public" id="vrs_hold_public" checked="checked"|cond="!$vrs_is_held" />
+				<label for="vrs_hold_public">공개로 저장</label>
+				<input type="radio" name="vrs_hold" value="private" id="vrs_hold_private" checked="checked"|cond="$vrs_is_held" />
+				<label for="vrs_hold_private">관리자 전용으로 저장</label>
+			</span>
+			<!--@end-->
+		</div>
+		<div class="vrs-status-note" cond="$vrs_is_manager">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-lock"></use></svg>
+			<span>
+				<b>관리자 전용으로 저장</b>을 고르면 방문자 목록·검색·쪽수에 나오지 않는
+				<b>비공개(PRIVATE)</b> 상태로 저장됩니다. 나중에 뷰어의 <b>지금 배포</b> 버튼이나
+				이 화면에서 <b>공개로 저장</b>을 고르면 바로 공개됩니다.
+				<!--@if($oDocument->isExists() && $oDocument->get('status') != 'PUBLIC' && $oDocument->get('status') != 'SECRET')-->
+				지금은 <code>{$oDocument->getStatusText()}</code> 상태입니다.
+				<!--@end-->
+			</span>
+		</div>
+		<div class="write_author">
+			<span class="item" cond="!$is_logged">
+				<label for="userName" class="iLabel">{$lang->writer}</label>
+				<input type="text" name="nick_name" id="userName" class="iText userName" style="width:80px" value="{escape($oDocument->get('nick_name'), false)}" />
+			</span>
+			<span class="item" cond="!$is_logged">
+				<label for="userPw" class="iLabel">{$lang->password}</label>
+				<input type="password" name="password" id="userPw" class="iText userPw" style="width:80px" />
+			</span>
+			<span class="item">
+				<label for="tags" class="iLabel">{$lang->tag}: {$lang->about_tag}</label>
+				<input type="text" name="tags" id="tags" value="{escape($oDocument->get('tags') ?? '', false)}" class="iText" style="width:300px" title="Tag" />
+			</span>
+		</div>
+		<div class="write_captcha" cond="isset($captcha) && $captcha && $captcha->isTargetAction('document')">
+			{$captcha}
+		</div>
+		<div class="btnArea">
+			<input type="submit" value="{$lang->cmd_registration}" class="btn" />
+			<button type="button" class="btn" onclick="doDocumentPreview(this); return false;">미리보기</button>
+			<button type="button" class="btn" onclick="if (history.length > 1) { history.back(); } else { location.href = '{$vrs_back_url}'; } return false;">돌아가기</button>
+			<block cond="!$oDocument->isExists() || $oDocument->get('status') == 'TEMP'">
+			<button cond="$is_logged" class="btn" type="button" onclick="doDocumentSave(this);">{$lang->cmd_temp_save}</button>
+			<button cond="$is_logged" class="btn" type="button" onclick="doDocumentLoad(this);">{$lang->cmd_load}</button>
+			</block>
+		</div>
+	</div>
+</form>
+</main>
+<include target="_footer.html" />

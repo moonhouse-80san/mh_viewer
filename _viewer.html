@@ -1,0 +1,124 @@
+{@
+	/* 이전 글 / 다음 글 — 목록에 들어 있는 글들을 list_order 순으로 세워 찾는다 */
+	$vrs_prev = null;
+	$vrs_next = null;
+	$vrs_sort_v = (isset($module_info->order_target) && $module_info->order_target) ? $module_info->order_target : 'list_order';
+	$vrs_order_v = (isset($module_info->order_type) && $module_info->order_type) ? $module_info->order_type : 'asc';
+
+	$vrs_ord = (isset($document_list) && is_array($document_list)) ? array_values($document_list) : array();
+	$vrs_pos = -1;
+
+	if(count($vrs_ord) && $vrs_has_doc) :
+		foreach($vrs_ord as $vrs_k => $vrs_d) :
+			if($vrs_d->document_srl == $oDocument->document_srl) :
+				$vrs_pos = $vrs_k;
+			endif;
+		endforeach;
+	endif;
+
+	/* 목록에 없으면(다른 곳에서 바로 열었을 때) 그 글이 놓인 쪽을 계산해 다시 받아 온다 */
+	if($vrs_pos < 0 && $vrs_has_doc) :
+		$vrs_pg_opt = new stdClass();
+		$vrs_pg_opt->module_srl = $vrs_module_srl;
+		$vrs_pg_opt->list_count = 20;
+		$vrs_pg_opt->page_count = 5;
+		$vrs_pg_opt->sort_index = $vrs_sort_v;
+		$vrs_pg_opt->order_type = $vrs_order_v;
+		$vrs_pg_opt->statusList = array('PUBLIC', 'SECRET');
+		$vrs_pg_opt->isExtraVars = false;
+		$vrs_pg_no = DocumentModel::getDocumentPage($oDocument, $vrs_pg_opt);
+		$vrs_pg_opt->page = $vrs_pg_no > 0 ? $vrs_pg_no : 1;
+		$vrs_pg_out = DocumentModel::getDocumentList($vrs_pg_opt, true, false);
+		if($vrs_pg_out->toBool() && is_array($vrs_pg_out->data)) :
+			$vrs_ord = array_values($vrs_pg_out->data);
+		endif;
+		foreach($vrs_ord as $vrs_k => $vrs_d) :
+			if($vrs_d->document_srl == $oDocument->document_srl) :
+				$vrs_pos = $vrs_k;
+			endif;
+		endforeach;
+	endif;
+
+	if($vrs_pos >= 0) :
+		if($vrs_pos > 0) $vrs_prev = $vrs_ord[$vrs_pos - 1];
+		if($vrs_pos < count($vrs_ord) - 1) $vrs_next = $vrs_ord[$vrs_pos + 1];
+	endif;
+
+	$vrs_prev_url = $vrs_prev ? getUrl('document_srl', $vrs_prev->document_srl) : '';
+	$vrs_next_url = $vrs_next ? getUrl('document_srl', $vrs_next->document_srl) : '';
+}
+
+<div class="vrs-viewer" id="vrs-viewer" data-srl="{$oDocument->document_srl}"
+	data-prev-url="{$vrs_prev_url}" data-next-url="{$vrs_next_url}"
+	data-prev-title="{escape($vrs_prev ? $vrs_prev->getTitleText(60) : '', false)}"
+	data-next-title="{escape($vrs_next ? $vrs_next->getTitleText(60) : '', false)}"
+	data-comments="{$mi->show_comments}">
+
+	<!-- 이어 읽기 안내 (자바스크립트가 채운다) -->
+	<div class="vrs-resume" id="vrs-resume" hidden>
+		<span class="vrs-i"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-bookmark"></use></svg></span>
+		<span class="vrs-resume-tx" id="vrs-resume-tx"></span>
+		<button type="button" class="vrs-btn vrs-btn-sm" id="vrs-resume-go">그 대목부터</button>
+		<button type="button" class="vrs-btn vrs-btn-sm vrs-btn-quiet" id="vrs-resume-first">처음부터</button>
+		<button type="button" class="vrs-btn vrs-btn-sm vrs-btn-quiet vrs-btn-i" id="vrs-resume-x" aria-label="안내 닫기" title="닫기">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-close"></use></svg>
+		</button>
+	</div>
+
+	<include target="_read.html" />
+
+	<!-- 글 사이 이동 -->
+	<nav class="vrs-docnav" cond="$vrs_prev_url || $vrs_next_url">
+		<a class="vrs-docnav-a prev" cond="$vrs_prev_url" href="{$vrs_prev_url}" rel="prev">
+			<span class="vrs-docnav-k"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-left"></use></svg> 이전 글</span>
+			<span class="vrs-docnav-t">{$vrs_prev->getTitle(60)}</span>
+		</a>
+		<a class="vrs-docnav-a next" cond="$vrs_next_url" href="{$vrs_next_url}" rel="next">
+			<span class="vrs-docnav-k">다음 글 <svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-right"></use></svg></span>
+			<span class="vrs-docnav-t">{$vrs_next->getTitle(60)}</span>
+		</a>
+	</nav>
+
+	<!-- 댓글 (이전·다음 글 아래) -->
+	<!--@if($mi->show_comments == 'Y' && $oDocument->isAccessible())-->
+	<div class="vrs-comments">
+		<include target="_comment.html" />
+	</div>
+	<!--@end-->
+
+	<!-- 페이지 최하단 [목록] — 댓글을 접어도 늘 보인다 -->
+	<div class="fbFooter">
+		<a href="{getUrl('document_srl','')}" class="btn">{$lang->cmd_list}</a>
+	</div>
+
+	<!-- 글 목록 서랍 -->
+	<aside class="vrs-drawer" id="vrs-drawer" hidden aria-label="글 목록">
+		<div class="vrs-drawer-hd">
+			<strong>글 목록</strong>
+			<button type="button" class="vrs-btn vrs-btn-i" id="vrs-drawer-x" aria-label="목록 닫기" title="닫기">
+				<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-close"></use></svg>
+			</button>
+		</div>
+		<ol class="vrs-drawer-list">
+			<!--@foreach($document_list as $vrs_doc)-->
+			<li class="vrs-drawer-it<!--@if($vrs_doc->document_srl == $oDocument->document_srl)--> on<!--@end-->" data-doc="{$vrs_doc->document_srl}">
+				<a href="{getUrl('document_srl', $vrs_doc->document_srl)}">
+					<span class="vrs-drawer-t">{$vrs_doc->getTitle(80)}</span>
+					<span class="vrs-pg vrs-pg-sm" data-pg="{$vrs_doc->document_srl}" hidden><i></i></span>
+				</a>
+			</li>
+			<!--@end-->
+		</ol>
+		<nav class="vrs-pager vrs-pager-sm" cond="is_array($document_list) && count($document_list)">
+			<block loop="$vrs_page_no2 = $page_navigation->getNextPage()">
+			<strong cond="$page == $vrs_page_no2" class="on">{$vrs_page_no2}</strong>
+			<a cond="$page != $vrs_page_no2" data-page="{$vrs_page_no2}" href="{getUrl('', 'mid', $mid, 'page', $vrs_page_no2, 'document_srl', '')}">{$vrs_page_no2}</a>
+			</block>
+		</nav>
+	</aside>
+
+	<!-- 맨 위로 -->
+	<button type="button" class="vrs-top" id="vrs-top" aria-label="맨 위로" title="맨 위로" hidden>
+		<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-up"></use></svg>
+	</button>
+</div>

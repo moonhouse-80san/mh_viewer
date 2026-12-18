@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="512" height="512" role="img" aria-label="문하우스 무협소설">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2c2218"/>
+      <stop offset="1" stop-color="#130f0a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.355" r="0.34">
+      <stop offset="0" stop-color="#e0a06a" stop-opacity="0.34"/>
+      <stop offset="1" stop-color="#e0a06a" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="moonCut">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <circle cx="568" cy="314" r="146" fill="#000"/>
+    </mask>
+  </defs>
+  <rect width="1024" height="1024" rx="225" fill="url(#bg)"/>
+  <circle cx="512" cy="364" r="348" fill="url(#glow)"/>
+  <circle cx="512" cy="348" r="158" fill="#e8ae76" mask="url(#moonCut)"/>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <path d="M512 614 C430 566 300 538 172 548 L172 774 C300 768 430 792 512 832 Z" fill="#f3ead4" stroke="#cbb891" stroke-width="7"/>
+    <path d="M512 614 C594 566 724 538 852 548 L852 774 C724 768 594 792 512 832 Z" fill="#f3ead4" stroke="#cbb891" stroke-width="7"/>
+    <path d="M454 640 L260 634 M446 684 L282 679 M432 728 L302 724 M416 770 L332 767 M570 640 L764 634 M578 684 L742 679 M592 728 L722 724 M608 770 L692 767" stroke="#96683e" stroke-width="13"/>
+    <path d="M512 622 L512 826" stroke="#a87a4a" stroke-width="12"/>
+    <path d="M496 822 L544 822 L544 934 L520 906 L496 934 Z" fill="#ba3e30"/>
+  </g>
+</svg>

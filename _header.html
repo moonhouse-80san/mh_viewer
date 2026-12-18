@@ -1,0 +1,203 @@
+<include target="_setting.html" />
+
+<!-- 다크모드 깜빡임 방지: 본문을 그리기 전에 지금 테마를 html 에 표시해 둔다 -->
+<script>
+(function () {
+	try {
+		var ck = function (n) {
+			var m = document.cookie.match(new RegExp('(?:^|; )' + n + '=([^;]*)'));
+			return m ? decodeURIComponent(m[1]) : '';
+		};
+		/* 라이믹스 표준 rx_color_scheme 우선 → 기존 레이아웃 쿠키 → mh_justice 쿠키 → 기기 설정 */
+		var s = ck('rx_color_scheme');
+		if (s !== 'dark' && s !== 'light') s = ck('setOdayDarkmode');
+		if (s !== 'dark' && s !== 'light') {
+			var old = ck('mhj_dark');
+			if (old === '1') s = 'dark';
+			else if (old === '0') s = 'light';
+		}
+		if (s !== 'dark' && s !== 'light') s = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+		window.__vrsScheme = s;
+		document.documentElement.classList.add(s === 'dark' ? 'vrs-dark' : 'vrs-light');
+		document.documentElement.setAttribute('color-theme', s);
+	} catch (e) {}
+})();
+</script>
+
+<!--@if($vrs_color_ui)-->
+<!-- 색 깜빡임 방지: 글·목록 화면에서 방문자가 고른 배경·글자색(localStorage vrs:colors)을 그리기 전에 html 에 표시한다 -->
+<script>
+(function () {
+	try {
+		var raw = window.localStorage ? window.localStorage.getItem('vrs:colors') : null;
+		if (!raw) return;
+		var o = JSON.parse(raw), re = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+		var norm = function (v) {
+			if (typeof v !== 'string' || !re.test(v)) return '';
+			v = v.toLowerCase();
+			if (v.length === 4) v = '#' + v.charAt(1) + v.charAt(1) + v.charAt(2) + v.charAt(2) + v.charAt(3) + v.charAt(3);
+			return v;
+		};
+		var bg = o ? norm(o.bg) : '', ink = o ? norm(o.ink) : '';
+		if (!bg && !ink) return;
+		var r = document.documentElement;
+		var dark = r.classList.contains('vrs-dark');
+		r.classList.add('vrs-cc');
+		r.style.setProperty('--vrs-cc-bg', bg || (dark ? '#16151a' : '#fcfaf5'));
+		r.style.setProperty('--vrs-cc-ink', ink || (dark ? '#e8e3d9' : '#221f1a'));
+		r.style.setProperty('--vrs-cc-theme-accent', dark ? '#e0a06a' : '#b06a34');
+	} catch (e) {}
+})();
+</script>
+<!--@end-->
+
+<!-- 목록 모양 깜빡임 방지: 방문자가 고른 값(vrs:list_style)이 있으면 그것, 없으면 스킨 설정 -->
+<script>
+(function () {
+	try {
+		var s = window.localStorage ? window.localStorage.getItem('vrs:list_style') : null;
+		if (s !== 'card' && s !== 'line') s = '{$mi->view_list_style}';
+		document.documentElement.classList.add(s === 'line' ? 'vrs-ls-line' : 'vrs-ls-card');
+	} catch (e) {}
+})();
+</script>
+
+<!-- 댓글 영역은 처음에 접힌 채로 그린다(깜빡임 방지). 펼치기/접기는 js/viewer.js 가 맡는다 -->
+<script>
+(function () {
+	try { document.documentElement.classList.add('vrs-fb-js'); } catch (e) {}
+})();
+</script>
+
+<load target="board.default.css" />
+<load target="css/viewer.css" />
+<load target="js/viewer.js" type="body" />
+
+<include target="icons.html" />
+
+<!--@if($mi->pwa_shortcut == 'Y')-->
+<!-- 웹앱(PWA) 바로가기: 동적 매니페스트 · iOS 홈 화면 아이콘 -->
+<link rel="manifest" href="{$vrs_manifest_href}" />
+<meta name="theme-color" content="#1c1610" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="{$vrs_pwa_short}" />
+<link rel="apple-touch-icon" sizes="180x180" href="{$vrs_icon_base}apple-touch-icon-180.png" />
+<!--@end-->
+
+<div id="vrs-app" class="vrs vrs-liststyle-{$mi->view_list_style}"
+	data-mid="{$vrs_mid}"
+	data-pwa="{$mi->pwa_shortcut}"
+	data-sw="{$vrs_sw_url}"
+	data-module-srl="{$vrs_module_srl}"
+	data-doc-srl="{$vrs_doc_srl}"
+	data-doc-status="{$vrs_doc_status}"
+	data-uid="{$vrs_uid}"
+	data-manager="{$vrs_is_manager}"
+	data-api="{$vrs_api}"
+	data-resume="{$mi->resume_enable}"
+	data-resume-server="{$mi->resume_server}"
+	data-resume-notice="{$mi->resume_notice}"
+	data-read-default="{$mi->read_default}"
+	data-book-spread="{$mi->book_spread}"
+	data-book-wheel="{$mi->book_wheel}"
+	data-list-style="{$mi->view_list_style}"
+	data-read-width="{$mi->read_width}"
+	data-line-height="{$mi->line_height}"
+	data-font="{$vrs_font_size}"
+	data-admin-status="{$mi->admin_status}"
+	style="--vrs-read-width:{$mi->read_width};--vrs-line-height:{$mi->line_height};<!--@if($vrs_font_size)-->--vrs-font:{$vrs_font_size}px;<!--@end--><!--@if($vrs_accent_css)-->--vrs-accent:{$vrs_accent_css};<!--@end-->"
+>
+	<div id="vrs-hd" class="vrs-hd">
+		<div class="vrs-hd-in">
+			<a class="vrs-brand" href="{getUrl('','mid',$mid,'document_srl','')}">
+				<span class="vrs-i" aria-hidden="true"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-book"></use></svg></span>
+				<span class="vrs-brand-tx">{$module_info->browser_title}</span>
+			</a>
+
+			<div class="vrs-hd-set">
+				<!--@if($vrs_has_doc)-->
+				<button type="button" class="vrs-btn" id="vrs-mode-scroll" data-mode="scroll" title="스크롤로 읽기" aria-pressed="false">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-scroll"></use></svg><span class="vrs-btn-tx">스크롤</span>
+				</button>
+				<button type="button" class="vrs-btn" id="vrs-mode-book" data-mode="book" title="책처럼 한 쪽씩" aria-pressed="false">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-book"></use></svg><span class="vrs-btn-tx">책 넘김</span>
+				</button>
+				<span class="vrs-spread" id="vrs-spread" role="group" aria-label="한 화면에 보일 쪽 수" hidden>
+					<button type="button" class="vrs-spread-b" data-spread="1" aria-pressed="false" title="한 화면에 1쪽" aria-label="한 화면에 1쪽">1쪽</button>
+					<button type="button" class="vrs-spread-b" data-spread="2" aria-pressed="false" title="한 화면에 2쪽 펼침" aria-label="한 화면에 2쪽 펼침">2쪽</button>
+				</span>
+				<button type="button" class="vrs-btn vrs-btn-sm vrs-wheel" id="vrs-wheel" aria-pressed="false" title="마우스 휠로 쪽 넘기기" aria-label="마우스 휠로 쪽 넘기기" hidden>
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-wheel"></use></svg><span class="vrs-btn-tx">휠 넘김</span>
+				</button>
+				<span class="vrs-sep" aria-hidden="true"></span>
+				<button type="button" class="vrs-btn vrs-btn-i" id="vrs-font-minus" title="글자 작게" aria-label="글자 작게">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-minus"></use></svg>
+				</button>
+				<span class="vrs-font-lv" id="vrs-font-lv" aria-live="polite"></span>
+				<button type="button" class="vrs-btn vrs-btn-i" id="vrs-font-plus" title="글자 크게" aria-label="글자 크게">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-plus"></use></svg>
+				</button>
+				<span class="vrs-sep" aria-hidden="true"></span>
+				<!--@end-->
+				<button type="button" class="vrs-btn vrs-btn-i" id="vrs-scheme" title="밝게/어둡게" aria-label="밝게/어둡게">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-moon"></use></svg>
+				</button>
+				<!--@if($vrs_color_ui)-->
+				<button type="button" class="vrs-btn vrs-cc-open" id="vrs-color" aria-haspopup="dialog" aria-expanded="false" aria-controls="vrs-color-panel" title="<!--@if($vrs_has_doc)-->본문 배경·글자색<!--@else-->배경·글자색<!--@end-->" aria-label="<!--@if($vrs_has_doc)-->본문 배경·글자색<!--@else-->배경·글자색<!--@end-->">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-palette"></use></svg><span class="vrs-btn-tx">색</span>
+				</button>
+				<!--@end-->
+				<!--@if($mi->show_drawer == 'Y')-->
+				<a class="vrs-btn" id="vrs-drawer-tg" href="{getUrl('','mid',$mid,'document_srl','')}" title="글 목록" aria-expanded="false" aria-controls="vrs-drawer">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-list"></use></svg><span class="vrs-btn-tx">목록</span>
+				</a>
+				<!--@end-->
+			</div>
+		</div>
+		<!--@if($vrs_color_ui)-->
+		<!-- 색 설정 — 배경·글자색 (js/viewer.js initReaderColors). 글 화면과 목록 화면이 같은 패널을 쓴다 -->
+		<div class="vrs-ccp" id="vrs-color-panel" role="dialog" aria-label="<!--@if($vrs_has_doc)-->본문 색 설정<!--@else-->배경·글자색 설정<!--@end-->" hidden>
+			<div class="vrs-ccp-hd">
+				<span class="vrs-ccp-ic" aria-hidden="true"><svg width="16" height="16"><use href="#vrs-i-palette"></use></svg></span>
+				<strong class="vrs-ccp-t"><!--@if($vrs_has_doc)-->본문 색<!--@else-->배경·글자색<!--@end--></strong>
+				<button type="button" class="vrs-btn vrs-btn-sm vrs-ccp-reset" id="vrs-color-reset" title="테마 기본 색으로 되돌리기">기본값으로</button>
+				<button type="button" class="vrs-btn vrs-btn-i vrs-btn-sm vrs-ccp-x" id="vrs-color-x" aria-label="색 설정 닫기" title="닫기">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-close"></use></svg>
+				</button>
+			</div>
+			<div class="vrs-ccp-row">
+				<span class="vrs-ccp-lb" id="vrs-color-bg-lb">배경</span>
+				<div class="vrs-ccp-sw" role="group" aria-labelledby="vrs-color-bg-lb">
+					<button type="button" class="vrs-sw vrs-sw-def" data-vrs-bg="default" title="기본 (테마 색)" aria-label="배경 기본 (테마 색)" aria-pressed="true"></button>
+					<button type="button" class="vrs-sw" data-vrs-bg="#f9c9cd" style="--sw:#f9c9cd" title="분홍 #f9c9cd" aria-label="배경 분홍 #f9c9cd" aria-pressed="false"></button>
+					<button type="button" class="vrs-sw" data-vrs-bg="#fbd5ac" style="--sw:#fbd5ac" title="살구 #fbd5ac" aria-label="배경 살구 #fbd5ac" aria-pressed="false"></button>
+					<button type="button" class="vrs-sw" data-vrs-bg="#fbf0a9" style="--sw:#fbf0a9" title="노랑 #fbf0a9" aria-label="배경 노랑 #fbf0a9" aria-pressed="false"></button>
+					<button type="button" class="vrs-sw" data-vrs-bg="#cdecc7" style="--sw:#cdecc7" title="연두 #cdecc7" aria-label="배경 연두 #cdecc7" aria-pressed="false"></button>
+					<button type="button" class="vrs-sw" data-vrs-bg="#c3e3fb" style="--sw:#c3e3fb" title="하늘 #c3e3fb" aria-label="배경 하늘 #c3e3fb" aria-pressed="false"></button>
+					<button type="button" class="vrs-sw" data-vrs-bg="#b8c4e8" style="--sw:#b8c4e8" title="청회 #b8c4e8" aria-label="배경 청회 #b8c4e8" aria-pressed="false"></button>
+					<button type="button" class="vrs-sw" data-vrs-bg="#ddc8f7" style="--sw:#ddc8f7" title="연보라 #ddc8f7" aria-label="배경 연보라 #ddc8f7" aria-pressed="false"></button>
+					<button type="button" class="vrs-sw" data-vrs-bg="#1b1b1e" style="--sw:#1b1b1e" title="먹색 #1b1b1e" aria-label="배경 먹색 #1b1b1e" aria-pressed="false"></button>
+					<button type="button" class="vrs-sw" data-vrs-bg="#ffffff" style="--sw:#ffffff" title="흰색 #ffffff" aria-label="배경 흰색 #ffffff" aria-pressed="false"></button>
+				</div>
+				<input type="text" class="vrs-ccp-hex" id="vrs-color-bg-hex" maxlength="7" placeholder="#fcfaf5" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="배경 색상 코드 (#rrggbb)" />
+			</div>
+			<div class="vrs-ccp-row">
+				<span class="vrs-ccp-lb" id="vrs-color-ink-lb">글자</span>
+				<div class="vrs-ccp-sw" role="group" aria-labelledby="vrs-color-ink-lb">
+					<button type="button" class="vrs-sw vrs-sw-def" data-vrs-ink="default" title="기본 (테마 색)" aria-label="글자 기본 (테마 색)" aria-pressed="true"></button>
+					<button type="button" class="vrs-sw" data-vrs-ink="#ffffff" style="--sw:#ffffff" title="흰색 #ffffff" aria-label="글자 흰색 #ffffff" aria-pressed="false"></button>
+					<button type="button" class="vrs-sw" data-vrs-ink="#1c1c1c" style="--sw:#1c1c1c" title="검정 #1c1c1c" aria-label="글자 검정 #1c1c1c" aria-pressed="false"></button>
+					<button type="button" class="vrs-sw" data-vrs-ink="#cf2c2c" style="--sw:#cf2c2c" title="빨강 #cf2c2c" aria-label="글자 빨강 #cf2c2c" aria-pressed="false"></button>
+					<button type="button" class="vrs-sw" data-vrs-ink="#8a4a12" style="--sw:#8a4a12" title="갈색 #8a4a12" aria-label="글자 갈색 #8a4a12" aria-pressed="false"></button>
+					<button type="button" class="vrs-sw" data-vrs-ink="#1668dc" style="--sw:#1668dc" title="파랑 #1668dc" aria-label="글자 파랑 #1668dc" aria-pressed="false"></button>
+					<button type="button" class="vrs-sw" data-vrs-ink="#1f7a33" style="--sw:#1f7a33" title="초록 #1f7a33" aria-label="글자 초록 #1f7a33" aria-pressed="false"></button>
+				</div>
+				<input type="text" class="vrs-ccp-hex" id="vrs-color-ink-hex" maxlength="7" placeholder="#221f1a" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="글자 색상 코드 (#rrggbb)" />
+			</div>
+			<p class="vrs-ccp-msg" id="vrs-color-msg" role="status" aria-live="polite" hidden></p>
+			<p class="vrs-ccp-warn" id="vrs-color-warn" role="status" aria-live="polite" hidden></p>
+		</div>
+		<!--@end-->
+		<div class="vrs-progress" id="vrs-progress" aria-hidden="true"><span id="vrs-progress-bar"></span></div>
+	</div>

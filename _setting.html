@@ -1,0 +1,51 @@
+{@
+	/* MH Viewer 스킨 공통 설정값 정리 (스킨 파일들이 같은 범위를 공유한다)
+	   스킨 변수는 모듈 정보에 합쳐져 있으므로 $mi 는 $module_info 를 그대로 가리킨다. */
+	$mi = $module_info;
+
+	if(!isset($mi->read_default) || !in_array($mi->read_default, array('scroll','book'))) $mi->read_default = 'book';
+	if(!isset($mi->book_spread) || !in_array((string)$mi->book_spread, array('1','2'), true)) $mi->book_spread = '2';
+	if(!isset($mi->book_wheel) || !in_array((string)$mi->book_wheel, array('Y','N'), true)) $mi->book_wheel = 'N';
+	if(!isset($mi->read_width) || trim((string)$mi->read_width) === '') $mi->read_width = '44rem';
+	if(!isset($mi->line_height) || !is_numeric($mi->line_height)) $mi->line_height = '1.95';
+	if(!isset($mi->show_drawer) || $mi->show_drawer === '') $mi->show_drawer = 'Y';
+	if(!isset($mi->show_comments) || $mi->show_comments === '') $mi->show_comments = 'Y';
+	if(!isset($mi->resume_enable) || $mi->resume_enable === '') $mi->resume_enable = 'Y';
+	if(!isset($mi->resume_server) || $mi->resume_server === '') $mi->resume_server = 'Y';
+	if(!isset($mi->resume_notice) || $mi->resume_notice === '') $mi->resume_notice = 'Y';
+	if(!isset($mi->view_list_style) || !in_array($mi->view_list_style, array('card','line'))) $mi->view_list_style = 'card';
+	if(!isset($mi->show_admin_panel) || $mi->show_admin_panel === '') $mi->show_admin_panel = 'Y';
+	if(!isset($mi->admin_status) || trim((string)$mi->admin_status) === '') $mi->admin_status = 'PRIVATE';
+	if(!isset($mi->accent)) $mi->accent = '';
+
+	/* 지금 보는 사람이 이 게시판의 관리자인가 */
+	$vrs_is_manager = (isset($grant->manager) && $grant->manager) || (isset($logged_info->is_admin) && $logged_info->is_admin === 'Y');
+
+	/* 이어 읽기 저장 키: 회원은 회원번호, 비회원은 브라우저별 임의 번호(자바스크립트가 만든다) */
+	$vrs_uid = (isset($logged_info->member_srl) && $logged_info->member_srl) ? 'm' . $logged_info->member_srl : 'guest';
+
+	$vrs_font_size = (isset($mi->font_size) && is_numeric($mi->font_size)) ? (int)$mi->font_size : 0;
+	$vrs_module_srl = isset($module_info->module_srl) ? (int)$module_info->module_srl : 0;
+	$vrs_mid = isset($mid) ? (string)$mid : '';
+	$vrs_has_doc = (isset($oDocument) && is_object($oDocument) && $oDocument->isExists());
+	/* 색 설정(배경·글자색) 버튼·패널을 보여 줄 화면: 글 화면이거나 목록 화면(list.html 이 $vrs_list_screen = true 로 표시한다) */
+	$vrs_color_ui = $vrs_has_doc || !empty($vrs_list_screen);
+	$vrs_doc_srl = $vrs_has_doc ? (int)$oDocument->document_srl : 0;
+	$vrs_doc_status = $vrs_has_doc ? $oDocument->get('status') : '';
+	$vrs_released = ($vrs_doc_status === 'PUBLIC' || $vrs_doc_status === 'SECRET');
+	$vrs_accent_css = ($mi->accent !== '') ? $mi->accent : '';
+
+	/* 이어 읽기 위치를 주고받는 스킨 자체 엔드포인트 */
+	$vrs_api = Context::getRequestUri() . 'modules/board/skins/mh_viewer/resume.php';
+	$vrs_skin_base = preg_replace('#resume\.php$#', '', $vrs_api);
+
+	/* 웹앱(PWA) 바로가기: 매니페스트·서비스 워커 주소와 앱 이름 */
+	if(!isset($mi->pwa_shortcut) || $mi->pwa_shortcut === '') $mi->pwa_shortcut = 'Y';
+	$vrs_sw_url = $vrs_skin_base . 'sw.php';
+	$vrs_icon_base = $vrs_skin_base . 'img/';
+	$vrs_pwa_title = (isset($module_info->browser_title) && trim((string)$module_info->browser_title) !== '') ? trim((string)$module_info->browser_title) : '문하우스';
+	$vrs_pwa_short = preg_replace('/\s+/u', '', $vrs_pwa_title);
+	if(function_exists('mb_substr')) $vrs_pwa_short = mb_substr($vrs_pwa_short, 0, 12, 'UTF-8');
+	$vrs_pwa_start = Context::getRequestUri() . ($vrs_mid !== '' ? $vrs_mid : '');
+	$vrs_manifest_href = $vrs_skin_base . 'manifest.php?mid=' . rawurlencode($vrs_mid) . '&title=' . rawurlencode($vrs_pwa_title) . '&short=' . rawurlencode($vrs_pwa_short) . '&start=' . rawurlencode($vrs_pwa_start);
+}

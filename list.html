@@ -1,0 +1,226 @@
+{@ $vrs_list_screen = true; /* 상단 바의 색 버튼·패널을 목록에서도 보여 준다(_setting.html 의 $vrs_color_ui) */ }
+<include target="_header.html" />
+
+<!--@if($vrs_has_doc)-->
+	<include target="_viewer.html" />
+<!--@else-->
+	<main class="vrs-main" id="vrs-main">
+		{@
+			/* 목록 순서: 라이믹스 게시판 정렬 파라미터(order_type) 를 asc↔desc 로 뒤집는다.
+			   무협소설 게시판의 기본(asc)은 최신 글부터, desc 는 오래된 글부터(1화부터)다. */
+			$vrs_sort_param = strtolower((string)Context::get('order_type'));
+			$vrs_sort_def = (isset($module_info->order_type) && strtolower((string)$module_info->order_type) === 'desc') ? 'desc' : 'asc';
+			$vrs_sort_cur = ($vrs_sort_param === 'asc' || $vrs_sort_param === 'desc') ? $vrs_sort_param : $vrs_sort_def;
+			$vrs_sort_rev = ($vrs_sort_cur === 'desc');
+			$vrs_sort_next = $vrs_sort_rev ? 'asc' : 'desc';
+		}
+		<!--@if($vrs_is_manager && $mi->show_admin_panel == 'Y')-->
+		{@
+			$vrs_adm_args = new stdClass();
+			$vrs_adm_args->module_srl = $vrs_module_srl;
+			$vrs_adm_args->list_count = 20;
+			$vrs_adm_args->page = 1;
+			$vrs_adm_args->page_count = 5;
+			$vrs_adm_args->sort_index = 'list_order';
+			$vrs_adm_args->order_type = 'desc';
+			$vrs_adm_args->statusList = array($mi->admin_status);
+			$vrs_adm_args->isExtraVars = false;
+			$vrs_adm_out = DocumentModel::getDocumentList($vrs_adm_args, false, false);
+			$vrs_adm_list = ($vrs_adm_out->toBool() && is_array($vrs_adm_out->data)) ? $vrs_adm_out->data : array();
+		}
+		<section class="vrs-admin" id="vrs-admin" cond="count($vrs_adm_list)">
+			<h2 class="vrs-admin-h">
+				<span class="vrs-i"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-lock"></use></svg></span>
+				관리자 전용 글 <b>{count($vrs_adm_list)}</b>
+				<span class="vrs-admin-hint">아직 배포되지 않았습니다. 배포하면 모든 방문자에게 공개됩니다.</span>
+			</h2>
+			<ul class="vrs-admin-list">
+				<!--@foreach($vrs_adm_list as $vrs_adoc)-->
+				<li class="vrs-admin-it" data-doc="{$vrs_adoc->document_srl}">
+					<a class="vrs-admin-t" href="{getUrl('document_srl', $vrs_adoc->document_srl)}">{$vrs_adoc->getTitle(100)}</a>
+					<span class="vrs-admin-d">{$vrs_adoc->getRegdate('Y.m.d H:i')}</span>
+					<span class="vrs-admin-btns">
+						<a class="vrs-btn vrs-btn-sm" href="{getUrl('', 'mid', $mid, 'act', 'dispBoardWrite', 'document_srl', $vrs_adoc->document_srl)}" title="글 수정">
+							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-pencil"></use></svg><span class="vrs-btn-tx">수정</span>
+						</a>
+						<button type="button" class="vrs-btn vrs-btn-sm vrs-btn-accent" data-vrs-release="{$vrs_adoc->document_srl}" title="지금 배포하기">
+							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-unlock"></use></svg><span class="vrs-btn-tx">배포</span>
+						</button>
+					</span>
+				</li>
+				<!--@end-->
+			</ul>
+		</section>
+		<!--@end-->
+
+		<section class="vrs-hero" cond="!$category && !$search_keyword">
+			<h1 class="vrs-hero-t">{$module_info->browser_title}</h1>
+			<!--@if($module_info->description)-->
+			<p class="vrs-hero-d">{$module_info->description}</p>
+			<!--@end-->
+			<p class="vrs-hero-m">
+				<span><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-book"></use></svg> 글 {number_format($total_count)}편</span>
+				<span class="vrs-listtog" id="vrs-listtog" role="group" aria-label="목록 모양">
+					<button type="button" class="vrs-listtog-b" data-list-style="card" aria-pressed="<!--@if($mi->view_list_style != 'line')-->true<!--@else-->false<!--@end-->" title="카드형으로 보기">카드형</button>
+					<button type="button" class="vrs-listtog-b" data-list-style="line" aria-pressed="<!--@if($mi->view_list_style == 'line')-->true<!--@else-->false<!--@end-->" title="줄 목록으로 보기">줄 목록</button>
+				</span>
+				<a class="vrs-btn vrs-btn-sm vrs-hero-btn vrs-sort-btn" data-order="{$vrs_sort_cur}" href="{getUrl('order_type', $vrs_sort_next, 'page', '', 'document_srl', '')}" title="<!--@if($vrs_sort_rev)-->오래된 글부터(1화부터) 보는 중 · 누르면 최신 글부터<!--@else-->최신 글부터 보는 중 · 누르면 오래된 글부터(1화부터)<!--@end-->" aria-label="목록 순서 바꾸기">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-sort"></use></svg><span class="vrs-btn-tx"><!--@if($vrs_sort_rev)-->1화부터<!--@else-->최신순<!--@end--></span>
+				</a>
+				<span class="vrs-hero-act">
+					<!--@if($mi->pwa_shortcut == 'Y')-->
+					<button type="button" class="vrs-btn vrs-btn-sm vrs-hero-btn vrs-pwa-btn" id="vrs-pwa-btn" title="휴대폰 홈 화면에 바로가기 추가" aria-haspopup="dialog" aria-controls="vrs-pwa-modal">
+						<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-app"></use></svg><span class="vrs-btn-tx">바로가기</span>
+					</button>
+					<!--@end-->
+					<!--@if($grant->write_document || $vrs_is_manager)-->
+					<span cond="$grant->write_document">
+						<a class="vrs-btn vrs-btn-sm vrs-hero-btn" href="{getUrl('', 'mid', $mid, 'act', 'dispBoardWrite')}">
+							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-pencil"></use></svg><span class="vrs-btn-tx">글쓰기</span>
+						</a>
+					</span>
+					<span cond="$vrs_is_manager">
+						<a class="vrs-btn vrs-btn-sm vrs-hero-btn" href="{getUrl('', 'mid', $mid, 'act', 'dispBoardAdminBoardInfo')}" title="게시판 설정">
+							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-gear"></use></svg><span class="vrs-btn-tx">설정</span>
+						</a>
+					</span>
+					<!--@end-->
+				</span>
+			</p>
+			<script>
+			(function () {
+				var line = document.documentElement.classList.contains('vrs-ls-line');
+				var bs = document.querySelectorAll('#vrs-listtog [data-list-style]');
+				for (var i = 0; i < bs.length; i++) {
+					bs[i].setAttribute('aria-pressed', (bs[i].getAttribute('data-list-style') === 'line') === line ? 'true' : 'false');
+				}
+			})();
+			</script>
+		</section>
+
+		<nav class="vrs-tabs" cond="$module_info->use_category == 'Y' && is_array($category_list) && count($category_list)">
+			<a class="vrs-tab<!--@if(!$category)--> on<!--@end-->" href="{getUrl('category','','page','','document_srl','')}">전체</a>
+			<!--@foreach($category_list as $vrs_cat)-->
+			<a class="vrs-tab<!--@if($category == $vrs_cat->category_srl)--> on<!--@end-->" href="{getUrl('category', $vrs_cat->category_srl, 'page', '', 'document_srl', '')}" style="padding-left:{($vrs_cat->depth * 12) + 12}px">{$vrs_cat->title}</a>
+			<!--@end-->
+		</nav>
+
+		<!--@if($search_keyword)-->
+		<p class="vrs-cond">‘<b>{$search_keyword}</b>’ 검색 결과 {number_format($total_count)}건 · <a href="{getUrl('search_target','','search_keyword','','page','')}">검색 해제</a></p>
+		<!--@end-->
+
+		<ul class="vrs-notices" cond="is_array($notice_list) && count($notice_list)">
+			<!--@foreach($notice_list as $vrs_ndoc)-->
+			<li class="vrs-notice">
+				<a href="{getUrl('document_srl', $vrs_ndoc->document_srl)}">
+					<span class="vrs-badge-notice">공지</span>
+					<span class="vrs-notice-t">{$vrs_ndoc->getTitle(120)}</span>
+					<span class="vrs-notice-d">{$vrs_ndoc->getRegdate('Y.m.d')}</span>
+				</a>
+			</li>
+			<!--@end-->
+		</ul>
+
+		<!-- 목록은 카드형 마크업 하나로 그리고, 줄 목록은 html.vrs-ls-line 클래스로 모양만 바꾼다 -->
+		<ul class="vrs-cards" id="vrs-docs" data-list-style="{$mi->view_list_style}">
+			<!--@foreach($document_list as $document)-->
+			<li class="vrs-card" data-doc="{$document->document_srl}">
+				<a class="vrs-card-a" href="{getUrl('document_srl', $document->document_srl)}">
+					<h2 class="vrs-card-t">{$document->getTitle(140)}</h2>
+					<p class="vrs-card-sum" cond="$document->getSummary(140)">{$document->getSummary(140)}</p>
+					<p class="vrs-card-m">
+						<span class="vrs-card-d"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-clock"></use></svg>{$document->getRegdate('Y.m.d')}</span>
+						<span class="vrs-card-v" cond="$document->get('readed_count')"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-eye"></use></svg>{number_format($document->get('readed_count'))}</span>
+						<span class="vrs-card-c" cond="$document->getCommentCount()"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-comment"></use></svg>{$document->getCommentCount()}</span>
+					</p>
+					<p class="vrs-pg" data-pg="{$document->document_srl}" hidden>
+						<i></i><em></em>
+					</p>
+				</a>
+			</li>
+			<!--@end-->
+		</ul>
+
+		<p class="vrs-empty" cond="!(is_array($document_list) && count($document_list)) && !(is_array($notice_list) && count($notice_list))">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-book"></use></svg>
+			{$lang->no_documents}
+		</p>
+
+		<nav class="vrs-pager" cond="(is_array($document_list) && count($document_list)) || (is_array($notice_list) && count($notice_list))">
+			<block loop="$vrs_page_no = $page_navigation->getNextPage()">
+			<strong cond="$page == $vrs_page_no" class="on">{$vrs_page_no}</strong>
+			<a cond="$page != $vrs_page_no" href="{getUrl('page', $vrs_page_no, 'document_srl', '')}">{$vrs_page_no}</a>
+			</block>
+		</nav>
+
+		<form class="vrs-search" cond="$grant->view" action="{getUrl()}" method="get" rx-autoform="false">
+			<input type="hidden" name="mid" value="{$mid}" />
+			<input type="hidden" name="category" value="{$category}" />
+			<input type="hidden" name="order_type" value="{$vrs_sort_cur}" />
+			<select name="search_target">
+				<option loop="$search_option => $vrs_key, $vrs_val" value="{$vrs_key}" selected="selected"|cond="$search_target == $vrs_key">{$vrs_val}</option>
+			</select>
+			<input type="text" name="search_keyword" value="{escape($search_keyword, false)}" title="{$lang->cmd_search}" />
+			<button type="submit" class="vrs-btn vrs-btn-sm">
+				<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-search"></use></svg><span class="vrs-btn-tx">검색</span>
+			</button>
+		</form>
+
+		<!--@if($grant->write_document)-->
+		<div class="vrs-listfoot">
+			<a class="vrs-btn vrs-btn-sm vrs-hero-btn" href="{getUrl('', 'mid', $mid, 'act', 'dispBoardWrite')}">
+				<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-pencil"></use></svg><span class="vrs-btn-tx">글쓰기</span>
+			</a>
+		</div>
+		<!--@end-->
+	</main>
+
+	<!-- 최근에 읽던 글로 이어가기 팝업: 이 게시판에서 마지막으로 연 글이 있으면 js/viewer.js 가 채워 보여 준다 -->
+	<div class="vrs-recent" id="vrs-recent" hidden>
+		<div class="vrs-recent-veil" data-vrs-recent-close></div>
+		<div class="vrs-recent-box" role="dialog" aria-modal="true" aria-labelledby="vrs-recent-title" aria-describedby="vrs-recent-doc vrs-recent-meta" tabindex="-1">
+			<div class="vrs-recent-hd">
+				<span class="vrs-recent-ic" aria-hidden="true"><svg width="16" height="16"><use href="#vrs-i-bookmark"></use></svg></span>
+				<strong class="vrs-recent-h" id="vrs-recent-title">최근에 읽던 글</strong>
+				<button type="button" class="vrs-btn vrs-btn-i vrs-recent-x" data-vrs-recent-close title="닫기" aria-label="닫기">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-close"></use></svg>
+				</button>
+			</div>
+			<p class="vrs-recent-t" id="vrs-recent-doc"></p>
+			<p class="vrs-recent-m" id="vrs-recent-meta">
+				<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-clock"></use></svg>
+				<span id="vrs-recent-when"></span>
+			</p>
+			<div class="vrs-recent-foot">
+				<a class="vrs-btn vrs-recent-go" id="vrs-recent-go" href="#">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-book"></use></svg><span>이어 보기</span>
+				</a>
+				<button type="button" class="vrs-btn vrs-recent-close" data-vrs-recent-close>닫기</button>
+			</div>
+		</div>
+	</div>
+<!--@end-->
+
+<!--@if($mi->pwa_shortcut == 'Y')-->
+<!-- 웹앱(PWA) 바로가기 안내 창: beforeinstallprompt 가 없는 환경에서 기기별 방법을 보여 준다 -->
+<div class="vrs-pwa" id="vrs-pwa-modal" hidden>
+	<div class="vrs-pwa-veil" data-vrs-pwa-close></div>
+	<div class="vrs-pwa-box" role="dialog" aria-modal="true" aria-labelledby="vrs-pwa-title">
+		<div class="vrs-pwa-hd">
+			<span class="vrs-pwa-ic" aria-hidden="true"><svg width="16" height="16"><use href="#vrs-i-app"></use></svg></span>
+			<strong id="vrs-pwa-title">홈 화면에 바로가기</strong>
+			<button type="button" class="vrs-btn vrs-btn-i" data-vrs-pwa-close title="닫기" aria-label="닫기">
+				<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-close"></use></svg>
+			</button>
+		</div>
+		<p class="vrs-pwa-lead" id="vrs-pwa-lead"></p>
+		<ol class="vrs-pwa-steps" id="vrs-pwa-steps"></ol>
+		<p class="vrs-pwa-note" id="vrs-pwa-note" hidden></p>
+		<div class="vrs-pwa-foot">
+			<button type="button" class="vrs-btn vrs-btn-sm vrs-pwa-ok" data-vrs-pwa-close>확인</button>
+		</div>
+	</div>
+</div>
+<!--@end-->
+
+<include target="_footer.html" />
