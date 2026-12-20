@@ -1,7 +1,7 @@
 <article class="vrs-article" id="vrs-article" data-doc-srl="{$oDocument->document_srl}" data-status="{$vrs_doc_status}">
 	<header class="vrs-article-hd">
 		<!--@if($module_info->use_category == 'Y' && $oDocument->get('category_srl') && isset($category_list[$oDocument->get('category_srl')]))-->
-		<a class="vrs-article-cate" href="{getUrl('category', $oDocument->get('category_srl'), 'document_srl', '', 'page', '')}">{$category_list[$oDocument->get('category_srl')]->title}</a>
+		<a class="vrs-article-cate" href="{getUrl('category', $oDocument->get('category_srl'), 'document_srl', '', 'page', '', 'vrs_full', '')}">{$category_list[$oDocument->get('category_srl')]->title}</a>
 		<!--@end-->
 		<h1 class="vrs-article-t">{$oDocument->getTitle()}</h1>
 		<p class="vrs-article-m">
@@ -9,6 +9,15 @@
 			<span><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-clock"></use></svg>{$oDocument->getRegdate('Y.m.d H:i')}</span>
 			<span><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-eye"></use></svg>{number_format($oDocument->get('readed_count'))}</span>
 			<span cond="$oDocument->getCommentCount()"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-comment"></use></svg>{$oDocument->getCommentCount()}</span>
+			<!-- 작성자·관리자에게만: 글 상단 [수정]·[삭제] (모바일에서도 글자가 보이도록 vrs-btn-tx 대신 vrs-edit-tx) -->
+			<span class="vrs-own-ops" cond="$oDocument->isEditable()">
+				<a class="vrs-btn vrs-btn-sm vrs-edit-top" href="{$vrs_edit_url}" title="이 글 수정">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-pencil"></use></svg><span class="vrs-edit-tx">수정</span>
+				</a>
+				<a class="vrs-btn vrs-btn-sm vrs-del-top" href="{$vrs_delete_url}" title="이 글 삭제">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-trash"></use></svg><span class="vrs-edit-tx">삭제</span>
+				</a>
+			</span>
 		</p>
 
 		<!-- 관리자에게만: 아직 배포 전인 글 -->
@@ -36,12 +45,21 @@
 		{$oDocument->getContent(false)}
 	</div>
 
+	<!-- 게시판 평점(StarPoint) v0.3.2 — 스킨 설정을 켰고 모듈이 있을 때만 본문 아래에 표시 -->
+	<div class="vrs-starpoint" cond="$vrs_starpoint_on && $oDocument->isAccessible()">
+		<!--@if($mi->starpoint_skin == 'default')-->
+		<include target="/modules/starpoint/skins/default/rating.html" />
+		<!--@else-->
+		<include target="/modules/starpoint/skins/simple/rating.html" />
+		<!--@end-->
+	</div>
+
 	<footer class="vrs-article-ft">
 		{@ $vrs_tags = $oDocument->get('tag_list'); }
 		<p class="vrs-tags" cond="is_array($vrs_tags) && count($vrs_tags)">
 			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-tag"></use></svg>
 			<!--@foreach($vrs_tags as $vrs_tag)-->
-			<a href="{getUrl('search_target', 'tag', 'search_keyword', $vrs_tag, 'document_srl', '')}" rel="tag">{escape($vrs_tag, false)}</a>
+			<a href="{getUrl('search_target', 'tag', 'search_keyword', $vrs_tag, 'document_srl', '', 'vrs_full', '')}" rel="tag">{escape($vrs_tag, false)}</a>
 			<!--@end-->
 		</p>
 
@@ -55,11 +73,20 @@
 		</div>
 
 		<div class="vrs-article-act">
-			<a class="vrs-btn vrs-btn-sm" href="{getUrl('document_srl', '')}">
+			<!-- 좋아요(글 추천) v0.3.2 — 게시판이 추천을 허용할 때만. 누르면 추천 수가 바로 바뀐다(js/viewer.js initVote) -->
+			<button type="button" class="vrs-btn vrs-btn-sm vrs-like<!--@if($vrs_vote_me)--> is-on<!--@end-->" cond="$vrs_vote_show" id="vrs-like" data-srl="{$oDocument->document_srl}" data-login-url="{$vrs_login_url}" data-logged="{$vrs_is_logged_json}" data-nonmember="{$vrs_vote_nonmember_json}" data-cancel="{$vrs_vote_cancel_json}" aria-pressed="<!--@if($vrs_vote_me)-->true<!--@else-->false<!--@end-->" title="이 글에 좋아요">
+				<svg class="vrs-like-ic" width="16" height="16" aria-hidden="true"><use href="#vrs-i-heart"></use></svg>
+				<svg class="vrs-like-ic-on" width="16" height="16" aria-hidden="true"><use href="#vrs-i-heart-fill"></use></svg>
+				<span class="vrs-like-tx">좋아요</span><b class="vrs-like-n">{$vrs_vote_count}</b>
+			</button>
+			<a class="vrs-btn vrs-btn-sm" href="{$vrs_list_url}">
 				<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-list"></use></svg><span class="vrs-btn-tx">목록</span>
 			</a>
-			<a cond="$oDocument->isEditable()" class="vrs-btn vrs-btn-sm" href="{getUrl('', 'mid', $mid, 'act', 'dispBoardWrite', 'document_srl', $oDocument->document_srl)}">
+			<a cond="$oDocument->isEditable()" class="vrs-btn vrs-btn-sm" href="{$vrs_edit_url}">
 				<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-pencil"></use></svg><span class="vrs-btn-tx">수정</span>
+			</a>
+			<a cond="$oDocument->isEditable()" class="vrs-btn vrs-btn-sm vrs-del-act" href="{$vrs_delete_url}">
+				<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-trash"></use></svg><span class="vrs-btn-tx">삭제</span>
 			</a>
 		</div>
 	</footer>

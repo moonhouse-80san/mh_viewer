@@ -7,6 +7,7 @@
 
 	$vrs_ord = (isset($document_list) && is_array($document_list)) ? array_values($document_list) : array();
 	$vrs_pos = -1;
+	$vrs_pg_page = 0;
 
 	if(count($vrs_ord) && $vrs_has_doc) :
 		foreach($vrs_ord as $vrs_k => $vrs_d) :
@@ -16,22 +17,29 @@
 		endforeach;
 	endif;
 
-	/* 목록에 없으면(다른 곳에서 바로 열었을 때) 그 글이 놓인 쪽을 계산해 다시 받아 온다 */
-	if($vrs_pos < 0 && $vrs_has_doc) :
+	/* 목록에 없으면(다른 곳에서 바로 열었을 때) 그 글이 놓인 쪽을 계산해 다시 받아 온다.
+	   관리자에게는 비공개(PRIVATE) 글도 이웃 글에 넣는다(v0.2.32) — 목록($document_list)에는
+	   PRIVATE 글이 빠져 있어서, 관리자도 이 글을 다시 받아 와야 앞뒤 글이 제대로 잡힌다.
+	   일반 회원·비회원에게는 PRIVATE 글이 이전·다음 글로 드러나지 않게 PUBLIC·SECRET 만 둔다. */
+	if(($vrs_pos < 0 || $vrs_is_manager) && $vrs_has_doc) :
 		$vrs_pg_opt = new stdClass();
 		$vrs_pg_opt->module_srl = $vrs_module_srl;
 		$vrs_pg_opt->list_count = 20;
 		$vrs_pg_opt->page_count = 5;
 		$vrs_pg_opt->sort_index = $vrs_sort_v;
 		$vrs_pg_opt->order_type = $vrs_order_v;
-		$vrs_pg_opt->statusList = array('PUBLIC', 'SECRET');
+		$vrs_pg_opt->statusList = $vrs_is_manager ? array('PUBLIC', 'SECRET', 'PRIVATE') : array('PUBLIC', 'SECRET');
 		$vrs_pg_opt->isExtraVars = false;
+		/* 쪽 계산(getDocumentPage)도 목록처럼 공지를 빼고 센다 — 공지가 섞이면 쪽 번호가 밀린다(v0.2.32) */
+		$vrs_pg_opt->except_notice = true;
 		$vrs_pg_no = DocumentModel::getDocumentPage($oDocument, $vrs_pg_opt);
 		$vrs_pg_opt->page = $vrs_pg_no > 0 ? $vrs_pg_no : 1;
 		$vrs_pg_out = DocumentModel::getDocumentList($vrs_pg_opt, true, false);
 		if($vrs_pg_out->toBool() && is_array($vrs_pg_out->data)) :
 			$vrs_ord = array_values($vrs_pg_out->data);
+			$vrs_pg_page = (int)$vrs_pg_opt->page;
 		endif;
+		$vrs_pos = -1;
 		foreach($vrs_ord as $vrs_k => $vrs_d) :
 			if($vrs_d->document_srl == $oDocument->document_srl) :
 				$vrs_pos = $vrs_k;
@@ -40,15 +48,89 @@
 	endif;
 
 	if($vrs_pos >= 0) :
+		$vrs_ord_n = count($vrs_ord);
 		if($vrs_pos > 0) $vrs_prev = $vrs_ord[$vrs_pos - 1];
-		if($vrs_pos < count($vrs_ord) - 1) $vrs_next = $vrs_ord[$vrs_pos + 1];
+		if($vrs_pos < $vrs_ord_n - 1) $vrs_next = $vrs_ord[$vrs_pos + 1];
+		/* 이 쪽의 맨 첫 글은 앞 쪽의 마지막 글을, 맨 마지막 글은 뒤 쪽의 첫 글을 이웃으로 잡는다(v0.2.32).
+		   쪽 경계에 걸친 글에서도 이전·다음 글이 빠지지 않고, 마지막 회차 판정도 정확해진다. */
+		if($vrs_pg_page > 0 && $vrs_ord_n > 0 && ($vrs_pos === 0 || $vrs_pos === $vrs_ord_n - 1)) :
+			if($vrs_pos === 0 && $vrs_pg_page > 1) :
+				$vrs_nb_opt = clone $vrs_pg_opt;
+				$vrs_nb_opt->page = $vrs_pg_page - 1;
+				$vrs_nb_out = DocumentModel::getDocumentList($vrs_nb_opt, true, false);
+				if($vrs_nb_out->toBool() && is_array($vrs_nb_out->data) && count($vrs_nb_out->data)) :
+					$vrs_nb_list = array_values($vrs_nb_out->data);
+					$vrs_prev = $vrs_nb_list[count($vrs_nb_list) - 1];
+				endif;
+			endif;
+			if($vrs_pos === $vrs_ord_n - 1) :
+				$vrs_nb_opt = clone $vrs_pg_opt;
+				$vrs_nb_opt->page = $vrs_pg_page + 1;
+				$vrs_nb_out = DocumentModel::getDocumentList($vrs_nb_opt, true, false);
+				if($vrs_nb_out->toBool() && is_array($vrs_nb_out->data) && count($vrs_nb_out->data)) :
+					$vrs_nb_list = array_values($vrs_nb_out->data);
+					$vrs_next = $vrs_nb_list[0];
+				endif;
+			endif;
+		endif;
 	endif;
 
-	$vrs_prev_url = $vrs_prev ? getUrl('document_srl', $vrs_prev->document_srl) : '';
-	$vrs_next_url = $vrs_next ? getUrl('document_srl', $vrs_next->document_srl) : '';
+	/* 전체 페이지 모드(?vrs_full=1)에서는 이전·다음 글 링크에도 vrs_full=1 을 실어 모드를 유지한다 */
+	$vrs_prev_url = $vrs_prev ? getUrl('document_srl', $vrs_prev->document_srl, 'vrs_full', $vrs_fullpage ? '1' : '') : '';
+	$vrs_next_url = $vrs_next ? getUrl('document_srl', $vrs_next->document_srl, 'vrs_full', $vrs_fullpage ? '1' : '') : '';
+	/* v1.0.0: 우측 보조 내비 이전·다음 버튼의 title·툴팁 문구(제목이 없으면 기본 문구) */
+	$vrs_prev_title = $vrs_prev ? trim($vrs_prev->getTitleText(40)) : '';
+	$vrs_next_title = $vrs_next ? trim($vrs_next->getTitleText(40)) : '';
+	$vrs_prev_tip = $vrs_prev_title !== '' ? '이전 글: ' . $vrs_prev_title : '이전 글';
+	$vrs_next_tip = $vrs_next_title !== '' ? '다음 글: ' . $vrs_next_title : '다음 글';
+
+	/* 글 수정 링크 — 작성자·관리자(isEditable)에게만. _read.html 상단 [수정] 버튼과 책 넘김 바(js/viewer.js Book)가 함께 쓴다 */
+	$vrs_edit_url = $oDocument->isEditable() ? getUrl('', 'mid', $mid, 'act', 'dispBoardWrite', 'document_srl', $oDocument->document_srl) : '';
+	/* v0.3.2: 삭제·쓰기·목록·게시물관리 링크와 공유에 쓸 영구 주소·제목 */
+	$vrs_delete_url = $oDocument->isEditable() ? getUrl('', 'mid', $mid, 'act', 'dispBoardDelete', 'document_srl', $oDocument->document_srl) : '';
+	$vrs_write_url = ((isset($grant->write_document) && $grant->write_document) || $vrs_is_manager) ? getUrl('', 'mid', $mid, 'act', 'dispBoardWrite') : '';
+	$vrs_list_url = getUrl('document_srl', '', 'vrs_full', $vrs_fullpage ? '1' : '');
+	$vrs_manage_url = $vrs_is_manager ? getUrl('', 'mid', $mid, 'act', 'dispDocumentManageDocument', 'document_srl', $oDocument->document_srl) : '';
+	$vrs_perm_url = $oDocument->getPermanentUrl();
+	$vrs_title_text = $oDocument->getTitleText();
+	$vrs_title_enc = rawurlencode($vrs_title_text);
+	$vrs_url_enc = rawurlencode($vrs_perm_url);
+	$vrs_band_body = rawurlencode($vrs_title_text . "\n" . $vrs_perm_url);
+	/* 카카오톡 공유(sketchbook 과 같은 방식) — 스킨 설정 kakao_key 가 있으면 Kakao.Link.sendScrap(requestUrl) */
+	$vrs_sns_link = $oDocument->getPermanentUrl() . '?l=' . (isset($lang_type) && $lang_type ? $lang_type : 'ko');
+	$vrs_kakao_url = htmlspecialchars($vrs_sns_link, ENT_QUOTES, 'UTF-8');
+	$vrs_kakao_key_js = htmlspecialchars($vrs_kakao_key, ENT_QUOTES, 'UTF-8');
 }
 
+<!--@if($vrs_kakao_key && $oDocument->isAccessible())-->
+<!-- 카카오톡 공유(v0.3.2) — 스킨 설정 kakao_key(JavaScript 앱키)로 SDK 를 초기화한다. 실제 공유는 js/viewer.js 가 Kakao.Link.sendScrap 을 부른다 -->
+<script src="//developers.kakao.com/sdk/js/kakao.min.js"></script>
+<script>
+(function () {
+	window.vrsKakaoShare = function () {
+		var K = window.Kakao;
+		if (!K) return false;
+		try {
+			if (!K.isInitialized || !K.isInitialized()) K.init('{$vrs_kakao_key_js}');
+		} catch (e) {}
+		try {
+			if (K.Link && typeof K.Link.sendScrap === 'function') {
+				K.Link.sendScrap({ requestUrl: '{$vrs_kakao_url}' });
+				return true;
+			}
+			if (K.Share && typeof K.Share.sendScrap === 'function') {
+				K.Share.sendScrap({ requestUrl: '{$vrs_kakao_url}' });
+				return true;
+			}
+		} catch (e2) {}
+		return false;
+	};
+})();
+</script>
+<!--@end-->
+
 <div class="vrs-viewer" id="vrs-viewer" data-srl="{$oDocument->document_srl}"
+	data-edit-url="{$vrs_edit_url}"
 	data-prev-url="{$vrs_prev_url}" data-next-url="{$vrs_next_url}"
 	data-prev-title="{escape($vrs_prev ? $vrs_prev->getTitleText(60) : '', false)}"
 	data-next-title="{escape($vrs_next ? $vrs_next->getTitleText(60) : '', false)}"
@@ -65,6 +147,65 @@
 		</button>
 	</div>
 
+	<!-- 글 상단 메뉴바(v0.3.2 · v1.0.0) — 본문 위. 이전·다음 글, 맨 위·맨 아래, 주소 복사, 인쇄, 쓰기, 목록, 수정, 삭제.
+	     스크롤해서 원래 자리가 상단 바(#vrs-hd) 아래에 닿으면 그때부터 상단 바 아래에 팝업 모양(.is-stuck)으로 붙어 따라 내려온다(js/viewer.js updateStickyMbar).
+	     오른쪽 끝 X(#vrs-mbar-x)는 자동 스크롤 퀵메뉴와 같은 숨김 시간(스킨 설정 autoscroll_hide_hours) 동안 메뉴바를 감춘다. -->
+	<nav class="vrs-mbar" id="vrs-mbar" aria-label="글 메뉴">
+		<!--@if($vrs_prev_url)-->
+		<a class="vrs-btn vrs-btn-sm vrs-mb" href="{$vrs_prev_url}" rel="prev" title="이전 글: {escape($vrs_prev->getTitleText(40), false)}" aria-label="이전 글">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-left"></use></svg><span class="vrs-btn-tx">이전</span>
+		</a>
+		<!--@else-->
+		<button type="button" class="vrs-btn vrs-btn-sm vrs-mb" disabled title="이전 글이 없습니다" aria-label="이전 글">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-left"></use></svg><span class="vrs-btn-tx">이전</span>
+		</button>
+		<!--@end-->
+		<!--@if($vrs_next_url)-->
+		<a class="vrs-btn vrs-btn-sm vrs-mb" href="{$vrs_next_url}" rel="next" title="다음 글: {escape($vrs_next->getTitleText(40), false)}" aria-label="다음 글">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-right"></use></svg><span class="vrs-btn-tx">다음</span>
+		</a>
+		<!--@else-->
+		<button type="button" class="vrs-btn vrs-btn-sm vrs-mb" disabled title="다음 글이 없습니다" aria-label="다음 글">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-right"></use></svg><span class="vrs-btn-tx">다음</span>
+		</button>
+		<!--@end-->
+		<span class="vrs-mb-sep" aria-hidden="true"></span>
+		<button type="button" class="vrs-btn vrs-btn-sm vrs-mb" data-vrs-jump="top" title="맨 위로" aria-label="맨 위로">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-up"></use></svg><span class="vrs-btn-tx">위</span>
+		</button>
+		<button type="button" class="vrs-btn vrs-btn-sm vrs-mb" data-vrs-jump="bottom" title="맨 아래로" aria-label="맨 아래로">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-down"></use></svg><span class="vrs-btn-tx">아래</span>
+		</button>
+		<span class="vrs-mb-sep" aria-hidden="true"></span>
+		<button type="button" class="vrs-btn vrs-btn-sm vrs-mb" data-vrs-copy-url="{$vrs_perm_url}" title="글 주소 복사" aria-label="글 주소 복사">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-copy"></use></svg><span class="vrs-btn-tx">복사</span>
+		</button>
+		<button type="button" class="vrs-btn vrs-btn-sm vrs-mb" data-vrs-print title="인쇄" aria-label="인쇄">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-print"></use></svg><span class="vrs-btn-tx">인쇄</span>
+		</button>
+		<span class="vrs-mb-sep" aria-hidden="true"></span>
+		<!--@if($vrs_write_url)-->
+		<a class="vrs-btn vrs-btn-sm vrs-mb" href="{$vrs_write_url}" title="새 글 쓰기" aria-label="글쓰기">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-pencil"></use></svg><span class="vrs-btn-tx">쓰기</span>
+		</a>
+		<!--@end-->
+		<a class="vrs-btn vrs-btn-sm vrs-mb" href="{$vrs_list_url}" title="목록" aria-label="목록">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-list"></use></svg><span class="vrs-btn-tx">목록</span>
+		</a>
+		<!--@if($vrs_edit_url)-->
+		<a class="vrs-btn vrs-btn-sm vrs-mb vrs-mb-edit" href="{$vrs_edit_url}" title="이 글 수정" aria-label="수정">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-pencil"></use></svg><span class="vrs-btn-tx">수정</span>
+		</a>
+		<!--@end-->
+		<!--@if($vrs_delete_url)-->
+		<a class="vrs-btn vrs-btn-sm vrs-mb vrs-mb-del" href="{$vrs_delete_url}" title="이 글 삭제" aria-label="삭제">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-trash"></use></svg><span class="vrs-btn-tx">삭제</span>
+		</a>
+		<!--@end-->
+		<!-- 글 메뉴 닫기(X) — 자동 스크롤 퀵메뉴(#vrs-as)의 X 와 같은 숨김 규칙(같은 스킨 설정의 숨김 시간 동안, js/viewer.js hideMbar) -->
+		<button type="button" class="vrs-mbar-x" id="vrs-mbar-x" aria-label="글 메뉴 닫기" title="닫기 (설정한 동안 숨김)">×</button>
+	</nav>
+
 	<include target="_read.html" />
 
 	<!-- 글 사이 이동 -->
@@ -79,6 +220,15 @@
 		</a>
 	</nav>
 
+	<!-- 글 공유(v0.3.2) — 댓글 영역 위: X · 페이스북 · 밴드 · 카카오스토리(카카오 JS SDK 키가 없어 카카오스토리 공유 링크) -->
+	<div class="vrs-share" cond="$mi->show_comments == 'Y' && $oDocument->isAccessible()">
+		<span class="vrs-share-lb"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-share"></use></svg>공유</span>
+		<a class="vrs-share-b is-x" href="https://twitter.com/intent/tweet?text={$vrs_title_enc}&amp;url={$vrs_url_enc}" target="_blank" rel="noopener noreferrer" title="X에 보내기" aria-label="X에 보내기"><span class="vrs-share-ic" aria-hidden="true">X</span><span class="vrs-share-tx">X</span></a>
+		<a class="vrs-share-b is-fb" href="https://www.facebook.com/sharer/sharer.php?u={$vrs_url_enc}" target="_blank" rel="noopener noreferrer" title="페이스북에 공유" aria-label="페이스북에 공유"><span class="vrs-share-ic" aria-hidden="true">f</span><span class="vrs-share-tx">페이스북</span></a>
+		<a class="vrs-share-b is-band" href="https://band.us/plugin/share?body={$vrs_band_body}&amp;route=moonhouse.co.kr" target="_blank" rel="noopener noreferrer" title="밴드에 공유" aria-label="밴드에 공유"><span class="vrs-share-ic" aria-hidden="true">B</span><span class="vrs-share-tx">밴드</span></a>
+		<a class="vrs-share-b is-kakao" href="https://story.kakao.com/s/share?url={$vrs_url_enc}" target="_blank" rel="noopener noreferrer"<!--@if($vrs_kakao_key)--> data-vrs-kakao="1"<!--@end--> title="<!--@if($vrs_kakao_key)-->카카오톡으로 보내기<!--@else-->카카오스토리로 보내기<!--@end-->" aria-label="카카오로 보내기"><span class="vrs-share-ic" aria-hidden="true">T</span><span class="vrs-share-tx">카카오</span></a>
+	</div>
+
 	<!-- 댓글 (이전·다음 글 아래) -->
 	<!--@if($mi->show_comments == 'Y' && $oDocument->isAccessible())-->
 	<div class="vrs-comments">
@@ -88,7 +238,7 @@
 
 	<!-- 페이지 최하단 [목록] — 댓글을 접어도 늘 보인다 -->
 	<div class="fbFooter">
-		<a href="{getUrl('document_srl','')}" class="btn">{$lang->cmd_list}</a>
+		<a href="{getUrl('document_srl','','vrs_full','')}" class="btn">{$lang->cmd_list}</a>
 	</div>
 
 	<!-- 글 목록 서랍 -->
@@ -102,7 +252,7 @@
 		<ol class="vrs-drawer-list">
 			<!--@foreach($document_list as $vrs_doc)-->
 			<li class="vrs-drawer-it<!--@if($vrs_doc->document_srl == $oDocument->document_srl)--> on<!--@end-->" data-doc="{$vrs_doc->document_srl}">
-				<a href="{getUrl('document_srl', $vrs_doc->document_srl)}">
+				<a href="{getUrl('document_srl', $vrs_doc->document_srl, 'vrs_full', $vrs_fullpage ? '1' : '')}">
 					<span class="vrs-drawer-t">{$vrs_doc->getTitle(80)}</span>
 					<span class="vrs-pg vrs-pg-sm" data-pg="{$vrs_doc->document_srl}" hidden><i></i></span>
 				</a>
@@ -112,10 +262,32 @@
 		<nav class="vrs-pager vrs-pager-sm" cond="is_array($document_list) && count($document_list)">
 			<block loop="$vrs_page_no2 = $page_navigation->getNextPage()">
 			<strong cond="$page == $vrs_page_no2" class="on">{$vrs_page_no2}</strong>
-			<a cond="$page != $vrs_page_no2" data-page="{$vrs_page_no2}" href="{getUrl('', 'mid', $mid, 'page', $vrs_page_no2, 'document_srl', '')}">{$vrs_page_no2}</a>
+			<a cond="$page != $vrs_page_no2" data-page="{$vrs_page_no2}" href="{getUrl('', 'mid', $mid, 'page', $vrs_page_no2, 'document_srl', '', 'vrs_full', $vrs_fullpage ? '1' : '')}">{$vrs_page_no2}</a>
 			</block>
 		</nav>
 	</aside>
+
+	<!-- 우측 보조 내비(v0.3.2 · v1.0.0) — 스크롤이 본문에 들어가 상단 메뉴바가 지나가면 본문 상자의 우측 선에 바짝 붙는다(js/viewer.js syncSnav·positionSnav). 이전·다음 버튼은 마우스를 올리면 글 제목 툴팁(data-tip). 어느 부분이든 마우스·터치로 끌어 옮기고(위치는 vrs:snav_pos 에 기억) 구분선(.vrs-snav-sep)을 두 번 누르면 기본 자리로 돌아간다 -->
+	<nav class="vrs-snav" id="vrs-snav" aria-label="글 이동" hidden>
+		<button type="button" class="vrs-snav-b" data-vrs-jump="top" title="맨 위로" aria-label="맨 위로"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-up"></use></svg></button>
+		<button type="button" class="vrs-snav-b" data-vrs-jump="bottom" title="맨 아래로" aria-label="맨 아래로"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-down"></use></svg></button>
+		<span class="vrs-snav-sep" aria-hidden="true"></span>
+		<!--@if($vrs_prev_url)-->
+		<a class="vrs-snav-b" href="{$vrs_prev_url}" rel="prev" title="{escape($vrs_prev_tip, false)}" data-tip="{escape($vrs_prev_tip, false)}" aria-label="이전 글"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-left"></use></svg></a>
+		<!--@else-->
+		<span class="vrs-snav-b is-off" title="이전 글이 없습니다" aria-disabled="true"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-left"></use></svg></span>
+		<!--@end-->
+		<!--@if($vrs_next_url)-->
+		<a class="vrs-snav-b" href="{$vrs_next_url}" rel="next" title="{escape($vrs_next_tip, false)}" data-tip="{escape($vrs_next_tip, false)}" aria-label="다음 글"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-right"></use></svg></a>
+		<!--@else-->
+		<span class="vrs-snav-b is-off" title="다음 글이 없습니다" aria-disabled="true"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-right"></use></svg></span>
+		<!--@end-->
+		<span class="vrs-snav-sep" aria-hidden="true"></span>
+		<a class="vrs-snav-b" href="{$vrs_list_url}" title="목록" aria-label="목록"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-list"></use></svg></a>
+		<!--@if($vrs_edit_url)-->
+		<a class="vrs-snav-b vrs-snav-edit" href="{$vrs_edit_url}" title="수정" aria-label="수정"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-pencil"></use></svg></a>
+		<!--@end-->
+	</nav>
 
 	<!-- 맨 위로 -->
 	<button type="button" class="vrs-top" id="vrs-top" aria-label="맨 위로" title="맨 위로" hidden>

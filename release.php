@@ -12,6 +12,7 @@
 
 require dirname(__DIR__, 4) . '/common/autoload.php';
 Context::init();
+require __DIR__ . '/vrs_lib.php';
 
 header('Content-Type: application/json; charset=UTF-8');
 header('Cache-Control: no-store, no-cache, must-revalidate');
@@ -79,6 +80,12 @@ if ($status === 'TEMP')
 	vrs_release_json(array('ok' => false, 'message' => '임시저장 글은 글 수정 화면에서 게시해 주세요.'), 409);
 }
 
+/* 관리자 전용(PRIVATE) 글만 배포한다. 그 밖의 상태(휴지통 등)를 공개로 바꾸지 않는다 */
+if ($status !== 'PRIVATE')
+{
+	vrs_release_json(array('ok' => false, 'message' => '관리자 전용(비공개) 글만 배포할 수 있습니다. 지금 상태: ' . $status), 409);
+}
+
 /* 라이믹스 2.1.43의 documents 테이블에는 is_secret 컬럼이 없다(status 만 존재).
    코어의 document.updateDocumentStatus 쿼리는 is_secret 조건을 참조해 실패하므로,
    DB 클래스로 status 컬럼만 직접 갱신한다. */
@@ -107,17 +114,8 @@ if ($new_status !== 'PUBLIC')
 	vrs_release_json(array('ok' => false, 'message' => '상태가 공개로 바뀌지 않았습니다. 글 수정 화면에서 게시 상태를 공개로 저장해 주세요.'), 500);
 }
 
-/* 문서 캐시 정리 (라이믹스 코어가 쓰는 키와 같은 방식) */
-try
-{
-	Rhymix\Framework\Cache::delete('document_item:' . getNumberingPath($srl) . $srl);
-	Rhymix\Framework\Cache::delete('seo:document_images:' . $srl);
-	Rhymix\Framework\Cache::delete('site_and_module:document_srl:' . $srl);
-}
-catch (Exception $e)
-{
-	/* 캐시 정리는 실패해도 배포 자체는 유효하다 */
-}
+/* 문서 캐시 정리 (코어 clearDocumentCache 와 같은 일) */
+vrs_clear_cache($srl);
 
 vrs_release_json(array(
 	'ok' => true,

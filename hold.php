@@ -19,6 +19,7 @@
 
 require dirname(__DIR__, 4) . '/common/autoload.php';
 Context::init();
+require __DIR__ . '/vrs_lib.php';
 
 header('Content-Type: application/json; charset=UTF-8');
 header('Cache-Control: no-store, no-cache, must-revalidate');
@@ -93,7 +94,8 @@ if ($srl <= 0)
 		{
 			continue;
 		}
-		if (!$mid_admin && abs((int)$recent_doc->get('member_srl')) !== (int)$logged_info->member_srl)
+		/* 글 번호 없이 찾을 때는 관리자라도 '내가 방금 쓴 글'만 대상으로 한다 (남의 글을 잘못 숨기지 않도록) */
+		if (abs((int)$recent_doc->get('member_srl')) !== (int)$logged_info->member_srl)
 		{
 			continue;
 		}
@@ -179,17 +181,8 @@ if ($new_status !== 'PRIVATE')
 	vrs_hold_json(array('ok' => false, 'message' => '상태가 비공개로 바뀌지 않았습니다. 글 수정 화면에서 다시 저장해 주세요.'), 500);
 }
 
-/* 문서 캐시 정리 (라이믹스 코어가 쓰는 키와 같은 방식) */
-try
-{
-	Rhymix\Framework\Cache::delete('document_item:' . getNumberingPath($srl) . $srl);
-	Rhymix\Framework\Cache::delete('seo:document_images:' . $srl);
-	Rhymix\Framework\Cache::delete('site_and_module:document_srl:' . $srl);
-}
-catch (Exception $e)
-{
-	/* 캐시 정리는 실패해도 저장 자체는 유효하다 */
-}
+/* 문서 캐시 정리 (코어 clearDocumentCache 와 같은 일) */
+vrs_clear_cache($srl);
 
 vrs_hold_json(array(
 	'ok' => true,

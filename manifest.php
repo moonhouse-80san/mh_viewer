@@ -50,7 +50,7 @@ $mid = isset($_GET['mid']) && is_string($_GET['mid']) ? preg_replace('/[^A-Za-z0
 $title = vrs_pwa_param('title', 60);
 if ($title === '')
 {
-	$title = '문하우스';
+	$title = $host !== '' ? $host : 'Viewer';
 }
 $short = vrs_pwa_param('short', 16);
 if ($short === '')
@@ -60,6 +60,10 @@ if ($short === '')
 
 /* 요청한 사이트 주소 (뒤에서 start 주소를 검증·보정하는 데 쓴다) */
 $host = isset($_SERVER['HTTP_HOST']) ? strtolower($_SERVER['HTTP_HOST']) : '';
+if (!preg_match('/^[a-z0-9.\-]+(:[0-9]{1,5})?$/', $host))
+{
+	$host = isset($_SERVER['SERVER_NAME']) ? strtolower((string)$_SERVER['SERVER_NAME']) : '';
+}
 $https = (!empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off')
 	|| (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
 $scheme = $https ? 'https' : 'http';
@@ -94,7 +98,7 @@ $manifest = array(
 	'id' => $start_path,
 	'name' => $title,
 	'short_name' => $short,
-	'description' => $title . ' — 문하우스 (moonhouse.co.kr)',
+	'description' => $title . ' — ' . $host,
 	'lang' => 'ko',
 	'dir' => 'ltr',
 	'start_url' => $start,

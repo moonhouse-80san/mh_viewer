@@ -17,6 +17,36 @@
 	if(!isset($mi->show_admin_panel) || $mi->show_admin_panel === '') $mi->show_admin_panel = 'Y';
 	if(!isset($mi->admin_status) || trim((string)$mi->admin_status) === '') $mi->admin_status = 'PRIVATE';
 	if(!isset($mi->accent)) $mi->accent = '';
+	if(!isset($mi->x_tools) || !in_array((string)$mi->x_tools, array('Y','N'), true)) $mi->x_tools = 'Y';
+	if(!isset($mi->x_offline) || !in_array((string)$mi->x_offline, array('Y','N'), true)) $mi->x_offline = 'Y';
+	if(!isset($mi->star_point) || !in_array((string)$mi->star_point, array('Y','N'), true)) $mi->star_point = 'N';
+	if(!isset($mi->starpoint_skin) || !in_array((string)$mi->starpoint_skin, array('simple','default'), true)) $mi->starpoint_skin = 'simple';
+	if(!isset($mi->kakao_key)) $mi->kakao_key = '';
+
+	/* 자동 스크롤 (스킨 자체 기능 — 글 화면의 '스크롤' 읽기 모드에서만 동작) */
+	if(!isset($mi->autoscroll_use) || !in_array((string)$mi->autoscroll_use, array('Y','N'), true)) $mi->autoscroll_use = 'Y';
+	$mi->autoscroll_speed = (isset($mi->autoscroll_speed) && is_numeric($mi->autoscroll_speed)) ? (float)$mi->autoscroll_speed : 0.9;
+	if($mi->autoscroll_speed < 0.2) $mi->autoscroll_speed = 0.2;
+	if($mi->autoscroll_speed > 2.0) $mi->autoscroll_speed = 2.0;
+	$mi->autoscroll_target = isset($mi->autoscroll_target) ? trim((string)$mi->autoscroll_target) : '';
+	if($mi->autoscroll_target === 'custom') $mi->autoscroll_target = isset($mi->autoscroll_target_custom) ? trim((string)$mi->autoscroll_target_custom) : '';
+	if($mi->autoscroll_target === '') $mi->autoscroll_target = '.vrs-article-ft';
+	$mi->autoscroll_gap = (isset($mi->autoscroll_gap) && is_numeric($mi->autoscroll_gap)) ? max(0, (int)$mi->autoscroll_gap) : 80;
+	if(!isset($mi->autoscroll_dial) || !in_array((string)$mi->autoscroll_dial, array('Y','N'), true)) $mi->autoscroll_dial = 'Y';
+	if(!isset($mi->autoscroll_hide_hours) || $mi->autoscroll_hide_hours === '') $mi->autoscroll_hide_hours = 24;
+	else if($mi->autoscroll_hide_hours === 'none' || $mi->autoscroll_hide_hours === '0') $mi->autoscroll_hide_hours = 0;
+	else if(is_numeric($mi->autoscroll_hide_hours)) $mi->autoscroll_hide_hours = max(0, (float)$mi->autoscroll_hide_hours);
+	else $mi->autoscroll_hide_hours = 24;
+	if(!isset($mi->autoscroll_show_on_pc) || $mi->autoscroll_show_on_pc !== 'N') $mi->autoscroll_show_on_pc = 'Y';
+	if(!isset($mi->autoscroll_show_on_mobile) || $mi->autoscroll_show_on_mobile !== 'N') $mi->autoscroll_show_on_mobile = 'Y';
+	/* _header.html 이 그대로 출력할 값 (템플릿 출력식을 단순하게 두려고 여기서 정리) */
+	$vrs_as_speed = (float)$mi->autoscroll_speed;
+	$vrs_as_target_json = json_encode($mi->autoscroll_target);
+	$vrs_as_gap = (int)$mi->autoscroll_gap;
+	$vrs_as_dial_json = json_encode($mi->autoscroll_dial);
+	$vrs_as_hide_hours = (float)$mi->autoscroll_hide_hours;
+	$vrs_as_pc_json = json_encode($mi->autoscroll_show_on_pc);
+	$vrs_as_mobile_json = json_encode($mi->autoscroll_show_on_mobile);
 
 	/* 지금 보는 사람이 이 게시판의 관리자인가 */
 	$vrs_is_manager = (isset($grant->manager) && $grant->manager) || (isset($logged_info->is_admin) && $logged_info->is_admin === 'Y');
@@ -28,6 +58,10 @@
 	$vrs_module_srl = isset($module_info->module_srl) ? (int)$module_info->module_srl : 0;
 	$vrs_mid = isset($mid) ? (string)$mid : '';
 	$vrs_has_doc = (isset($oDocument) && is_object($oDocument) && $oDocument->isExists());
+	/* 상단 바(.vrs-hd)에 보여 줄 지금 글 제목 — 글 화면 h1 과 같은 제목 텍스트(제목이 없으면 빈 문자열) */
+	$vrs_doc_title = $vrs_has_doc ? trim((string)$oDocument->getTitleText()) : '';
+	/* 뷰어로 보기(전체 페이지 모드) — list.html 이 ?vrs_full=1 인 글 화면에서 true 로 표시한다 */
+	$vrs_fullpage = !empty($vrs_fullpage);
 	/* 색 설정(배경·글자색) 버튼·패널을 보여 줄 화면: 글 화면이거나 목록 화면(list.html 이 $vrs_list_screen = true 로 표시한다) */
 	$vrs_color_ui = $vrs_has_doc || !empty($vrs_list_screen);
 	$vrs_doc_srl = $vrs_has_doc ? (int)$oDocument->document_srl : 0;
@@ -38,6 +72,35 @@
 	/* 이어 읽기 위치를 주고받는 스킨 자체 엔드포인트 */
 	$vrs_api = Context::getRequestUri() . 'modules/board/skins/mh_viewer/resume.php';
 	$vrs_skin_base = preg_replace('#resume\.php$#', '', $vrs_api);
+
+	/* 관리자 전용 메모판(v0.2.31) — 글 화면에서 관리자에게만 CSS·JS·버튼·패널을 연다.
+	   글쓰기·수정·삭제·댓글 화면에도 oDocument 가 있어서, 뷰어를 그리는 목록 상자
+	   ($vrs_list_screen = list.html)에서 글을 보고 있을 때만으로 좁힌다. */
+	$vrs_memo_api = $vrs_skin_base . 'memo.php';
+	$vrs_memo_api_json = json_encode($vrs_memo_api);
+	$vrs_memo_on = ($vrs_is_manager && $vrs_has_doc && !empty($vrs_list_screen));
+	$vrs_is_admin_json = (isset($logged_info->is_admin) && $logged_info->is_admin === 'Y') ? 'true' : 'false';
+
+	/* 게시판 평점(StarPoint) v0.3.2 — 스킨 설정을 켰고 StarPoint 모듈이 실제로 있을 때만 표시한다 */
+	$vrs_starpoint_on = ($mi->star_point === 'Y') && class_exists('Starpoint');
+
+	/* 글 추천(좋아요) v0.3.2 — 이 게시판의 문서 모듈 부분 설정을 읽어 추천 허용·비회원·취소 여부를 정한다.
+	   use_vote_up 이 없으면 라이믹스 기본값(허용)을 따른다. 게시판 설정은 바꾸지 않는다. */
+	$vrs_vote_cfg = $vrs_module_srl ? ModuleModel::getModulePartConfig('document', $vrs_module_srl) : null;
+	$vrs_vote_up = !is_object($vrs_vote_cfg) || !isset($vrs_vote_cfg->use_vote_up) || $vrs_vote_cfg->use_vote_up !== 'N';
+	$vrs_vote_nonmember = is_object($vrs_vote_cfg) && isset($vrs_vote_cfg->allow_vote_non_member) && $vrs_vote_cfg->allow_vote_non_member === 'Y';
+	$vrs_vote_cancel = is_object($vrs_vote_cfg) && isset($vrs_vote_cfg->allow_vote_cancel) && $vrs_vote_cfg->allow_vote_cancel === 'Y';
+	$vrs_vote_count = $vrs_has_doc ? (int)$oDocument->get('voted_count') : 0;
+	$vrs_vote_my = $vrs_has_doc ? $oDocument->getMyVote() : false;
+	$vrs_vote_me = ($vrs_vote_my !== false && (int)$vrs_vote_my > 0);
+	$vrs_vote_show = ($vrs_has_doc && !empty($vrs_list_screen) && $oDocument->isAccessible() && $vrs_vote_up);
+	$vrs_is_logged = (isset($logged_info->member_srl) && $logged_info->member_srl) ? true : false;
+	$vrs_is_logged_json = $vrs_is_logged ? 'true' : 'false';
+	$vrs_vote_nonmember_json = $vrs_vote_nonmember ? 'true' : 'false';
+	$vrs_vote_cancel_json = $vrs_vote_cancel ? 'true' : 'false';
+	$vrs_login_url = getUrl('', 'act', 'dispMemberLoginForm');
+	/* 카카오톡 공유(카카오 JS SDK) — 스킨 설정 kakao_key(JavaScript 앱키). 없으면 대체 링크를 쓴다(v0.3.2) */
+	$vrs_kakao_key = preg_replace('/[^A-Za-z0-9_-]/', '', trim((string)$mi->kakao_key));
 
 	/* 웹앱(PWA) 바로가기: 매니페스트·서비스 워커 주소와 앱 이름 */
 	if(!isset($mi->pwa_shortcut) || $mi->pwa_shortcut === '') $mi->pwa_shortcut = 'Y';

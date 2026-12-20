@@ -1,0 +1,351 @@
+@charset "utf-8";
+/* ==========================================================================
+   MH Viewer — 관리자 전용 메모판 (v0.2.37, js/memo.js)
+   · 넓은 화면(>= 1100px): 본문 오른쪽에 붙는 패널(스크롤해도 따라옴)
+   · 좁은 화면(< 1100px): 화면 아래에서 올라오는 시트
+   · 카드마다 위치(loc) 배지 + 원문(t) + 수정글(edit) + [원문→수정]·[수정글 복사]·[삭제]
+   · 패널 하단 [게시글에 반영] + 확인 상자(.vrs-memo-ap): 1곳 일치 / 여러 곳 일치(전체 수정)
+   · PC 넓은 화면(>=1024px) 스크롤 모드에서는 본문 왼쪽 여백에 줄 번호(#vrs-linenums)를 보여 준다(v0.2.37)
+   · 색은 스킨 테마 변수(--vrs-*)를 쓰고, 본문 색을 바꾼 상태(html.vrs-cc)에서는
+     색 설정 패널(.vrs-ccp)처럼 지금 테마의 UI 색으로 그린다.
+   ========================================================================== */
+
+.vrs .vrs-btn.vrs-memo-tg[aria-expanded='true'] {
+	color: var(--vrs-accent); border-color: var(--vrs-accent); background: var(--vrs-accent-soft);
+}
+
+/* 패널 */
+.vrs-memo {
+	position: fixed;
+	top: var(--vrs-memo-top, 70px);
+	right: 14px;
+	/* 자동 스크롤 퀵메뉴(.vrs-as, 2100) 위, 서랍(2200)·PWA 안내(2300)·최근 읽은 글(2400) 아래 */
+	z-index: 2160;
+	display: flex; flex-direction: column;
+	width: 320px;
+	max-width: calc(100vw - 20px);
+	max-height: calc(100vh - var(--vrs-memo-top, 70px) - 14px);
+	max-height: calc(100dvh - var(--vrs-memo-top, 70px) - 14px);
+	border-radius: 16px;
+	border: 1px solid var(--vrs-line);
+	background: var(--vrs-surface);
+	color: var(--vrs-ink);
+	box-shadow: var(--vrs-shadow-lg);
+	font-family: var(--vrs-ui-font);
+	font-size: 13px;
+	line-height: 1.5;
+	text-align: left;
+	overflow: hidden;
+}
+.vrs-memo[hidden] { display: none; }
+
+.vrs-memo-hd {
+	display: flex; align-items: center; gap: 6px; flex: 0 0 auto;
+	padding: 9px 8px 8px 12px;
+	background: var(--vrs-surface-2);
+	border-bottom: 1px solid var(--vrs-line-2);
+}
+.vrs-memo-ic {
+	display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto;
+	width: 26px; height: 26px; border-radius: 8px;
+	background: var(--vrs-accent-soft); color: var(--vrs-accent);
+}
+.vrs-memo-t { font-size: .95rem; font-weight: 700; white-space: nowrap; }
+.vrs-memo-cnt { margin-left: auto; font-size: 12px; color: var(--vrs-ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vrs .vrs-btn.vrs-memo-x { width: 30px; height: 30px; flex: 0 0 auto; }
+
+.vrs-memo-tools {
+	display: flex; align-items: center; gap: 8px; flex: 0 0 auto;
+	padding: 8px 10px;
+	border-bottom: 1px solid var(--vrs-line-2);
+}
+.vrs .vrs-btn.vrs-memo-add {
+	height: 30px; flex: 0 0 auto; font-weight: 700;
+	color: var(--vrs-accent); border-color: color-mix(in srgb, var(--vrs-accent) 45%, var(--vrs-line));
+	background: var(--vrs-accent-soft);
+}
+.vrs-memo-add-tx { white-space: nowrap; }
+.vrs-memo-st {
+	margin-left: auto; min-width: 0; font-size: 12px; color: var(--vrs-ink-3);
+	text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.vrs-memo-st.is-save { color: var(--vrs-ink-2); }
+.vrs-memo-st.is-ok { color: var(--vrs-ink-3); }
+.vrs-memo-st.is-err { color: var(--vrs-lock); }
+
+.vrs-memo-list {
+	flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+	padding: 10px; display: flex; flex-direction: column; gap: 8px;
+}
+.vrs-memo-list:empty { display: none; }
+.vrs-memo-empty {
+	margin: 0; padding: 8px 14px 18px; font-size: 12.5px; color: var(--vrs-ink-3);
+	line-height: 1.65; word-break: keep-all;
+}
+.vrs-memo-empty[hidden] { display: none; }
+
+.vrs-memo-it {
+	flex: 0 0 auto; min-width: 0;
+	padding: 8px 8px 5px;
+	border: 1px solid var(--vrs-line-2);
+	border-radius: 12px;
+	background: var(--vrs-surface-2);
+}
+/* 카드 상단 바: 위치 배지 + 삭제(×) */
+.vrs-memo-it-hd { display: flex; align-items: flex-start; gap: 6px; margin: 0 0 4px; }
+.vrs-memo-loc {
+	display: flex; align-items: flex-start; gap: 4px; flex: 1 1 auto; min-width: 0;
+	margin: 2px 0 0; font-size: 11.5px; font-weight: 700; line-height: 1.45;
+	color: var(--vrs-accent); word-break: keep-all; overflow-wrap: anywhere;
+}
+.vrs-memo-loc svg { display: block; flex: 0 0 auto; margin-top: 2px; }
+.vrs-memo-loc.is-empty { color: var(--vrs-ink-3); font-weight: 500; }
+.vrs .vrs-memo-act.vrs-memo-del {
+	width: 24px; height: 24px; padding: 0; flex: 0 0 auto; justify-content: center;
+	margin: -2px -2px 0 0;
+}
+.vrs-memo-lb {
+	display: block; margin: 6px 2px 3px; font-size: 11px; font-weight: 700; line-height: 1.2;
+	letter-spacing: .02em; color: var(--vrs-ink-3);
+}
+.vrs-memo-it-hd + .vrs-memo-lb { margin-top: 0; }
+.vrs .vrs-memo-ta {
+	display: block; width: 100%; min-height: 2.9em; max-height: 42vh; margin: 0;
+	padding: 6px 8px;
+	border: 1px solid var(--vrs-line-2); border-radius: 8px;
+	background: var(--vrs-surface); color: var(--vrs-ink);
+	font-family: var(--vrs-read-font); font-size: 13.5px; line-height: 1.65; letter-spacing: 0;
+	resize: none; overflow-y: auto;
+}
+.vrs .vrs-memo-ta.vrs-memo-orig { color: var(--vrs-ink-2); font-size: 13px; max-height: 9.5em; }
+.vrs .vrs-memo-ta.vrs-memo-edit { border-color: color-mix(in srgb, var(--vrs-accent) 30%, var(--vrs-line-2)); }
+.vrs .vrs-memo-ta::placeholder { color: var(--vrs-ink-3); opacity: .9; }
+.vrs .vrs-memo-ta:focus {
+	outline: 2px solid color-mix(in srgb, var(--vrs-accent) 45%, transparent); outline-offset: 1px;
+	border-color: var(--vrs-accent);
+}
+.vrs-memo-it-ft { display: flex; align-items: center; gap: 4px; margin: 4px 0 0; }
+.vrs-memo-it-tm {
+	margin-right: auto; min-width: 0; font-size: 11px; color: var(--vrs-ink-3);
+	font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vrs .vrs-memo-act {
+	display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 6px; flex: 0 0 auto;
+	border: 1px solid transparent; border-radius: 6px; background: transparent;
+	color: var(--vrs-ink-2); font-family: var(--vrs-ui-font); font-size: 11.5px; line-height: 1; cursor: pointer;
+}
+.vrs .vrs-memo-act:hover { color: var(--vrs-ink); background: var(--vrs-surface); border-color: var(--vrs-line); }
+.vrs .vrs-memo-act.is-del:hover { color: #c43d3d; }
+.vrs .vrs-memo-act svg { display: block; flex: 0 0 auto; }
+
+/* -------- 패널 하단: 게시글에 반영 (v0.2.34) -------- */
+.vrs-memo-ft {
+	flex: 0 0 auto;
+	padding: 8px 10px;
+	border-top: 1px solid var(--vrs-line-2);
+	background: var(--vrs-surface-2);
+}
+.vrs .vrs-btn.vrs-memo-applyb {
+	width: 100%; height: 34px; justify-content: center; font-weight: 700;
+	color: var(--vrs-accent);
+	border-color: color-mix(in srgb, var(--vrs-accent) 45%, var(--vrs-line));
+	background: var(--vrs-accent-soft);
+}
+.vrs .vrs-btn.vrs-memo-applyb:hover:not(:disabled) { filter: brightness(1.04); }
+.vrs .vrs-btn.vrs-memo-applyb:disabled { opacity: .45; cursor: default; }
+.vrs .vrs-btn.vrs-memo-applyb[hidden] { display: none; }
+.vrs-memo-applyb-tx { white-space: nowrap; }
+
+.vrs-memo-ap { display: flex; flex-direction: column; gap: 6px; }
+.vrs-memo-ap[hidden] { display: none; }
+.vrs-memo-ap-hd {
+	font-size: 11.5px; font-weight: 700; line-height: 1.3; color: var(--vrs-ink-3);
+	letter-spacing: .02em;
+}
+.vrs-memo-ap-list {
+	display: flex; flex-direction: column; gap: 3px; max-height: 9em;
+	overflow-y: auto; overscroll-behavior: contain;
+}
+.vrs-memo-ap-list:empty { display: none; }
+.vrs-memo-ap-row {
+	display: flex; align-items: baseline; gap: 6px; min-width: 0;
+	padding: 4px 6px; border-radius: 6px;
+	background: var(--vrs-surface); border: 1px solid var(--vrs-line-2);
+	font-size: 12px; line-height: 1.45;
+}
+.vrs-memo-ap-tx {
+	flex: 1 1 auto; min-width: 0; color: var(--vrs-ink-2);
+	white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vrs-memo-ap-ct {
+	flex: 0 0 auto; font-size: 11.5px; font-weight: 700; color: var(--vrs-accent);
+	white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.vrs-memo-ap-note {
+	margin: 0; font-size: 11.5px; line-height: 1.45; color: var(--vrs-ink-3); word-break: keep-all;
+}
+.vrs-memo-ap-note[hidden] { display: none; }
+.vrs-memo-ap-btns { display: flex; flex-wrap: wrap; gap: 5px; }
+.vrs-memo-ap-btns:empty { display: none; }
+.vrs .vrs-btn.vrs-memo-ap-go { flex: 1 1 100%; height: 32px; justify-content: center; font-weight: 700; }
+.vrs .vrs-btn.vrs-memo-ap-go:disabled { opacity: .55; cursor: default; }
+.vrs .vrs-btn.vrs-memo-ap-sub,
+.vrs .vrs-btn.vrs-memo-ap-cancel { flex: 1 1 auto; height: 30px; justify-content: center; }
+.vrs-memo-ft .vrs-btn[hidden] { display: none; }
+
+/* -------- 본문 줄 번호 (v0.2.37, 관리자·PC 넓은 화면·스크롤 모드) --------
+   #vrs-linenums 는 #vrs-article 안, #vrs-body 바깥에 절대 배치한다(js/memo.js).
+   복사·선택에 숫자가 따라오지 않도록 user-select·pointer-events 를 끄고 aria-hidden 이다. */
+.vrs-article { position: relative; }
+.vrs-linenums {
+	position: absolute; left: 0; top: 0; width: 0; height: 0;
+	pointer-events: none; user-select: none; -webkit-user-select: none;
+	z-index: 1;
+}
+.vrs-linenums .vrs-ln {
+	position: absolute; right: 12px;
+	font-family: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", "D2Coding", monospace;
+	font-size: 11.5px; font-weight: 500; line-height: 1;
+	font-variant-numeric: tabular-nums; letter-spacing: 0;
+	color: var(--vrs-ink-3); opacity: .62;
+	white-space: nowrap;
+	pointer-events: none; user-select: none; -webkit-user-select: none;
+}
+@media (max-width: 1023.98px) {
+	.vrs-linenums { display: none !important; }
+}
+.vrs.is-book .vrs-linenums { display: none !important; }
+
+/* 복사로 메모판에 담겼을 때 잠깐 뜨는 안내 (본문 아래 가운데) */
+.vrs-memo-toast {
+	position: fixed; left: 50%; bottom: calc(36px + env(safe-area-inset-bottom, 0px));
+	z-index: 2600; max-width: min(92vw, 460px);
+	padding: 11px 20px; border-radius: 999px;
+	background: var(--vrs-ink); color: var(--vrs-surface);
+	box-shadow: var(--vrs-shadow-lg);
+	font-family: var(--vrs-ui-font); font-size: .92rem; font-weight: 700; line-height: 1.4;
+	text-align: center; word-break: keep-all; pointer-events: none;
+	opacity: 0; visibility: hidden; transform: translate(-50%, 10px);
+	transition: opacity .2s ease, transform .2s ease, visibility 0s linear .2s;
+}
+.vrs-memo-toast.on {
+	opacity: 1; visibility: visible; transform: translate(-50%, 0);
+	transition: opacity .2s ease, transform .2s ease, visibility 0s;
+}
+@media (max-width: 480px) {
+	.vrs-memo-toast { bottom: calc(18px + env(safe-area-inset-bottom, 0px)); padding: 10px 16px; font-size: .88rem; }
+}
+
+/* 본문에서 고른 문장을 담는 떠 있는 버튼 */
+/* v0.3.2: 선택 영역 글자 위에 묻히지 않게 — 본문·메모판(2160)보다 위(z 2700), 불투명 배경 + 테두리·그림자,
+   선택 영역 바깥(위/아래)에 뜨고 모바일에서는 손가락으로 누르기 좋게 46px 높이 */
+.vrs-memo-sel {
+	position: fixed; left: 0; top: 0; z-index: 2700;
+	max-width: calc(100vw - 12px);
+	pointer-events: auto;
+}
+.vrs-memo-sel[hidden] { display: none; }
+.vrs .vrs-memo-selb {
+	display: inline-flex; align-items: center; gap: 6px;
+	height: 42px; padding: 0 16px;
+	border-radius: 999px; border: 2px solid var(--vrs-surface);
+	background: var(--vrs-accent); color: var(--vrs-accent-ink);
+	font-family: var(--vrs-ui-font); font-size: 13.5px; font-weight: 800; line-height: 1;
+	box-shadow: 0 2px 6px rgba(0, 0, 0, .28), 0 8px 22px rgba(0, 0, 0, .24);
+	cursor: pointer; white-space: nowrap;
+	outline: none;
+}
+.vrs .vrs-memo-selb:hover { filter: brightness(1.06); }
+.vrs .vrs-memo-selb:focus-visible { outline: 3px solid var(--vrs-accent); outline-offset: 2px; }
+.vrs .vrs-memo-selb svg { display: block; flex: 0 0 auto; width: 17px; height: 17px; }
+@media (max-width: 720px) {
+	.vrs .vrs-memo-selb { height: 46px; min-width: 44px; padding: 0 18px; font-size: 14px; gap: 7px; }
+	.vrs .vrs-memo-selb svg { width: 18px; height: 18px; }
+}
+
+/* 넓은 화면에서 메모판이 열려 있으면 자동 스크롤 퀵메뉴(.vrs-as, body 바로 아래 fixed, 인라인 right 값이 있음)는
+   패널과 겹치지 않게 왼쪽으로 비켜 준다. js/memo.js 가 오른쪽 끝에 있을 때만 html.vrs-memo-shift-as 를 붙인다 */
+@media (min-width: 1100px) {
+	html.vrs-memo-shift-as .vrs-as { right: 348px !important; }
+}
+
+/* 좁은 화면: 아래에서 올라오는 시트 */
+@media (max-width: 1099px) {
+	.vrs-memo {
+		top: auto; left: 0; right: 0; bottom: 0;
+		width: auto; max-width: none;
+		max-height: min(72vh, 560px);
+		max-height: min(72dvh, 560px);
+		border-radius: 16px 16px 0 0;
+		border-left: 0; border-right: 0; border-bottom: 0;
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+		animation: vrs-memo-up .18s ease-out;
+	}
+	.vrs-memo-list { padding: 8px 10px 12px; }
+	.vrs .vrs-memo-ta { max-height: 34vh; }
+}
+@keyframes vrs-memo-up {
+	from { transform: translateY(14px); opacity: .6; }
+	to { transform: none; opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.vrs-memo { animation: none; }
+}
+
+/* 본문 색을 바꾼 상태(html.vrs-cc)에서도 메모판은 지금 테마의 UI 색으로 그린다 */
+html.vrs-cc #vrs-app .vrs-memo,
+html.vrs-cc #vrs-app .vrs-memo-toast,
+html.vrs-cc #vrs-app .vrs-memo-sel {
+	--vrs-surface: var(--l-surface);
+	--vrs-surface-2: var(--l-surface-2);
+	--vrs-ink: var(--l-ink);
+	--vrs-ink-2: var(--l-ink-2);
+	--vrs-ink-3: var(--l-ink-3);
+	--vrs-line: var(--l-line);
+	--vrs-line-2: var(--l-line-2);
+	--vrs-accent: var(--l-accent);
+	--vrs-accent-soft: var(--l-accent-soft);
+	--vrs-accent-ink: var(--l-accent-ink);
+	--vrs-lock: var(--l-lock);
+}
+html.vrs-cc.vrs-dark #vrs-app .vrs-memo,
+html.vrs-cc.vrs-dark #vrs-app .vrs-memo-toast,
+html.vrs-cc.vrs-dark #vrs-app .vrs-memo-sel {
+	--vrs-surface: var(--d-surface);
+	--vrs-surface-2: var(--d-surface-2);
+	--vrs-ink: var(--d-ink);
+	--vrs-ink-2: var(--d-ink-2);
+	--vrs-ink-3: var(--d-ink-3);
+	--vrs-line: var(--d-line);
+	--vrs-line-2: var(--d-line-2);
+	--vrs-accent: var(--d-accent);
+	--vrs-accent-soft: var(--d-accent-soft);
+	--vrs-accent-ink: var(--d-accent-ink);
+	--vrs-lock: var(--d-lock);
+}
+/* 색을 바꾼 상태의 메모 추가 버튼 글자색도 테마 accent-ink 를 따르게 */
+html.vrs-cc #vrs-app .vrs-memo-selb { color: var(--vrs-accent-ink); }
+
+@media print {
+	.vrs-memo, .vrs-memo-toast, .vrs-memo-sel, .vrs-linenums, .vrs .vrs-memo-tg { display: none !important; }
+}
+
+/* ---- 백업 파일 관리 (v0.3.0) ---- */
+.vrs-memo-bk {
+	margin: 0 0 10px; padding: 10px 10px 8px;
+	border: 1px solid var(--vrs-line); border-radius: 10px;
+	background: var(--vrs-surface-2);
+}
+.vrs-memo-bk[hidden] { display: none; }
+.vrs-memo-bk-hd { display: flex; align-items: baseline; gap: 6px; margin: 0 0 6px; font-size: 13px; }
+.vrs-memo-bk-sum { color: var(--vrs-ink-3); font-size: 12px; }
+.vrs-memo-bk-list { max-height: 168px; overflow-y: auto; }
+.vrs-memo-bk-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--vrs-line-2); font-size: 12.5px; }
+.vrs-memo-bk-row:last-child { border-bottom: 0; }
+.vrs-memo-bk-tx { color: var(--vrs-ink-2); }
+.vrs-memo-bk-empty { margin: 4px 0; color: var(--vrs-ink-3); font-size: 12.5px; }
+.vrs-memo-bk-btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+.vrs-memo-bk-btns .vrs-btn[hidden] { display: none; }
+.vrs-memo-bk-btns .vrs-btn:disabled { opacity: .45; cursor: default; }
+.vrs-memo-bk-note { margin: 8px 0 0; color: var(--vrs-ink-3); font-size: 11.5px; line-height: 1.5; }
+

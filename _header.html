@@ -73,6 +73,60 @@
 <load target="css/viewer.css" />
 <load target="js/viewer.js" type="body" />
 
+<!--@if($vrs_has_doc && $mi->x_tools == 'Y')-->
+<!-- 읽기 도구(v0.3.0): 본문 검색 · 북마크 · 글꼴/줄 간격 · 읽어주기 · 자동 다음 글 · 오프라인 저장 (js/extras.js) -->
+<load target="css/extras.css" />
+<load target="js/extras.js" type="body" />
+<!--@end-->
+
+<!--@if($vrs_has_doc && $mi->autoscroll_use == 'Y')-->
+<!-- 자동 스크롤 (스킨 자체 기능): 글 화면의 '스크롤' 읽기 모드에서만 js/autoscroll.js 가 퀵메뉴를 띄운다.
+     설정값은 스킨 설정(skin.xml)의 자동 스크롤 항목, 기본값은 _setting.html 에서 정리한다. -->
+<load target="css/autoscroll.css" />
+<script>
+window.vrsAutoscrollConfig = {
+	speed: {$vrs_as_speed},
+	target: {$vrs_as_target_json},
+	gap: {$vrs_as_gap},
+	dial: {$vrs_as_dial_json},
+	hideHours: {$vrs_as_hide_hours},
+	pc: {$vrs_as_pc_json},
+	mobile: {$vrs_as_mobile_json}
+};
+</script>
+<load target="js/autoscroll.js" type="body" />
+<!--@end-->
+
+<!--@if($vrs_has_doc)-->
+<!-- 글 상단 메뉴바(#vrs-mbar) 닫기 X 의 숨김 시간 — 자동 스크롤과 같은 스킨 설정(autoscroll_hide_hours)을 쓴다 -->
+<script>
+window.vrsMbarConfig = {
+	hideHours: {$vrs_as_hide_hours}
+};
+</script>
+<!--@end-->
+
+<!--@if($vrs_memo_on)-->
+<!-- 관리자 전용 메모판(v0.2.31) — 글마다 서버(files/vrs_memo/<문서번호>.json)에 저장. 본문 우측(좁은 화면은 아래 시트) -->
+<load target="css/memo.css" />
+<script>
+window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, admin: {$vrs_is_admin_json} };
+</script>
+<load target="js/memo.js" type="body" />
+<!--@end-->
+
+<!--@if($vrs_fullpage)-->
+<!-- 전체 페이지 모드: 레이아웃 CSS 가 없으니 UI 글꼴(나눔스퀘어네오)을 스킨이 직접 불러온다.
+     사이트 레이아웃이 쓰는 것과 같은 글꼴·굵기다(레이아웃이 있을 때는 레이아웃 CSS 가 정의한다). -->
+<style>
+@font-face{font-display:swap;font-family:NanumSquareNeo;src:url("https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareNeo/NanumSquareNeoTTF-aLt.woff") format("woff");font-weight:100}
+@font-face{font-display:swap;font-family:NanumSquareNeo;src:url("https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareNeo/NanumSquareNeoTTF-bRg.woff") format("woff");font-weight:300}
+@font-face{font-display:swap;font-family:NanumSquareNeo;src:url("https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareNeo/NanumSquareNeoTTF-cBd.woff") format("woff");font-weight:400}
+@font-face{font-display:swap;font-family:NanumSquareNeo;src:url("https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareNeo/NanumSquareNeoTTF-dEb.woff") format("woff");font-weight:500}
+@font-face{font-display:swap;font-family:NanumSquareNeo;src:url("https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareNeo/NanumSquareNeoTTF-eHv.woff") format("woff");font-weight:700}
+</style>
+<!--@end-->
+
 <include target="icons.html" />
 
 <!--@if($mi->pwa_shortcut == 'Y')-->
@@ -106,6 +160,8 @@
 	data-line-height="{$mi->line_height}"
 	data-font="{$vrs_font_size}"
 	data-admin-status="{$mi->admin_status}"
+	data-x-tools="{$mi->x_tools}"
+	data-x-offline="{$mi->x_offline}"
 	style="--vrs-read-width:{$mi->read_width};--vrs-line-height:{$mi->line_height};<!--@if($vrs_font_size)-->--vrs-font:{$vrs_font_size}px;<!--@end--><!--@if($vrs_accent_css)-->--vrs-accent:{$vrs_accent_css};<!--@end-->"
 >
 	<div id="vrs-hd" class="vrs-hd">
@@ -114,6 +170,14 @@
 				<span class="vrs-i" aria-hidden="true"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-book"></use></svg></span>
 				<span class="vrs-brand-tx">{$module_info->browser_title}</span>
 			</a>
+
+			<!-- 게시판 이름 오른쪽에 지금 글 제목 한 줄(글 화면 h1 과 같은 제목). 길면 말줄임, 전체 제목은 title 로 -->
+			<!--@if($vrs_doc_title !== '')-->
+			<span class="vrs-hd-doc" title="{escape($vrs_doc_title, false)}">
+				<span class="vrs-hd-doc-sep" aria-hidden="true"></span>
+				<span class="vrs-hd-doc-tx">{$oDocument->getTitle()}</span>
+			</span>
+			<!--@end-->
 
 			<div class="vrs-hd-set">
 				<!--@if($vrs_has_doc)-->
@@ -143,10 +207,27 @@
 				<button type="button" class="vrs-btn vrs-btn-i" id="vrs-scheme" title="밝게/어둡게" aria-label="밝게/어둡게">
 					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-moon"></use></svg>
 				</button>
-				<!--@if($vrs_color_ui)-->
+				<!--@if($vrs_color_ui && !($vrs_has_doc && $mi->x_tools == 'Y'))-->
+				<!-- v0.3.2: 글 화면에서 읽기 도구를 쓰면 색 설정은 도구 패널의 [색] 탭으로 옮긴다(목록 화면·도구 끔 상태에서는 상단 바에 그대로) -->
 				<button type="button" class="vrs-btn vrs-cc-open" id="vrs-color" aria-haspopup="dialog" aria-expanded="false" aria-controls="vrs-color-panel" title="<!--@if($vrs_has_doc)-->본문 배경·글자색<!--@else-->배경·글자색<!--@end-->" aria-label="<!--@if($vrs_has_doc)-->본문 배경·글자색<!--@else-->배경·글자색<!--@end-->">
 					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-palette"></use></svg><span class="vrs-btn-tx">색</span>
 				</button>
+				<!--@end-->
+				<!--@if($vrs_memo_on)-->
+				<!-- 관리자 전용 메모판 — 이 글의 메모를 본문 오른쪽에 적어 둔다 (js/memo.js) -->
+				<button type="button" class="vrs-btn vrs-memo-tg" id="vrs-memo-tg" aria-haspopup="dialog" aria-expanded="false" aria-controls="vrs-memo" title="메모판 — 이 글의 메모를 본문 오른쪽에 적어 둡니다" aria-label="메모판">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-memo"></use></svg><span class="vrs-btn-tx">메모</span>
+				</button>
+				<!--@end-->
+				<!--@if($vrs_has_doc)-->
+				<!-- 뷰어로 보기 — 사이트 레이아웃 없이 화면 전체로 읽는 모드(?vrs_full=1) 들어가기 / 나가기 -->
+				<a class="vrs-btn vrs-fullbtn<!--@if($vrs_fullpage)--> on<!--@end-->" id="vrs-fullbtn" href="{getUrl('vrs_full', $vrs_fullpage ? '0' : '1')}" title="<!--@if($vrs_fullpage)-->뷰어 전체 화면 나가기 — 사이트 메뉴가 있는 기본 화면으로<!--@else-->뷰어로 보기 — 사이트 메뉴 없이 화면 전체에서 읽기<!--@end-->" aria-label="<!--@if($vrs_fullpage)-->뷰어 전체 화면 나가기<!--@else-->뷰어로 보기<!--@end-->" data-full="<!--@if($vrs_fullpage)-->1<!--@else-->0<!--@end-->">
+					<!--@if($vrs_fullpage)-->
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-collapse"></use></svg><span class="vrs-btn-tx">나가기</span>
+				<!--@else-->
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-expand"></use></svg><span class="vrs-btn-tx">뷰어로 보기</span>
+				<!--@end-->
+				</a>
 				<!--@end-->
 				<!--@if($mi->show_drawer == 'Y')-->
 				<a class="vrs-btn" id="vrs-drawer-tg" href="{getUrl('','mid',$mid,'document_srl','')}" title="글 목록" aria-expanded="false" aria-controls="vrs-drawer">
@@ -201,3 +282,44 @@
 		<!--@end-->
 		<div class="vrs-progress" id="vrs-progress" aria-hidden="true"><span id="vrs-progress-bar"></span></div>
 	</div>
+	<!--@if($vrs_memo_on)-->
+	<!-- 관리자 전용 메모판: 글마다 서버에 저장, js/memo.js 가 항목을 채운다 -->
+	<aside class="vrs-memo" id="vrs-memo" role="dialog" aria-label="메모판" hidden>
+		<div class="vrs-memo-hd">
+		<span class="vrs-memo-ic" aria-hidden="true"><svg width="16" height="16"><use href="#vrs-i-memo"></use></svg></span>
+		<strong class="vrs-memo-t">메모판</strong>
+		<span class="vrs-memo-cnt" id="vrs-memo-cnt" aria-live="polite"></span>
+		<button type="button" class="vrs-btn vrs-btn-sm vrs-btn-i vrs-memo-x" id="vrs-memo-x" aria-label="메모판 닫기" title="닫기">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-close"></use></svg>
+		</button>
+		</div>
+		<div class="vrs-memo-tools">
+		<button type="button" class="vrs-btn vrs-btn-sm vrs-memo-add" id="vrs-memo-add" title="빈 메모 추가">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-plus"></use></svg><span class="vrs-memo-add-tx">새 메모</span>
+		</button>
+		<button type="button" class="vrs-btn vrs-btn-sm vrs-memo-bkb" id="vrs-memo-bkb" aria-expanded="false" aria-controls="vrs-memo-bk" title="게시글에 반영할 때 만든 원본 백업 파일을 보고 지웁니다">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-trash"></use></svg><span class="vrs-memo-add-tx">백업</span>
+		</button>
+		<span class="vrs-memo-st" id="vrs-memo-st" role="status" aria-live="polite"></span>
+		</div>
+		<!-- 백업 파일 관리(v0.3.0): js/memo.js 가 목록을 채운다 -->
+		<div class="vrs-memo-bk" id="vrs-memo-bk" hidden>
+			<div class="vrs-memo-bk-hd"><strong>백업 파일</strong><span class="vrs-memo-bk-sum" id="vrs-memo-bk-sum"></span></div>
+			<div class="vrs-memo-bk-list" id="vrs-memo-bk-list"></div>
+			<div class="vrs-memo-bk-btns">
+				<button type="button" class="vrs-btn vrs-btn-sm" id="vrs-memo-bk-prune">최근 5개만 남기기</button>
+				<button type="button" class="vrs-btn vrs-btn-sm" id="vrs-memo-bk-clear">이 글 백업 모두 삭제</button>
+				<button type="button" class="vrs-btn vrs-btn-sm" id="vrs-memo-bk-purge" hidden>전체 글의 30일 지난 백업 삭제</button>
+			</div>
+			<p class="vrs-memo-bk-note">백업은 [게시글에 반영]을 누를 때마다 원본 본문을 한 개씩 저장합니다. 지우면 되돌릴 수 없습니다.</p>
+		</div>
+		<div class="vrs-memo-list" id="vrs-memo-list"></div>
+		<p class="vrs-memo-empty" id="vrs-memo-empty">아직 메모가 없습니다. 본문에서 문장을 끌어 선택하면 「메모판에 담기」 버튼이 나타납니다.</p>
+	</aside>
+	<!-- 본문에서 고른 문장을 담는 떠 있는 버튼 -->
+	<div class="vrs-memo-sel" id="vrs-memo-sel" hidden>
+		<button type="button" class="vrs-memo-selb" id="vrs-memo-selb">
+		<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-memo"></use></svg><span>메모판에 담기</span>
+		</button>
+	</div>
+	<!--@end-->

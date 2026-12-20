@@ -15,6 +15,12 @@
 	var app = document.getElementById('vrs-app');
 	if (!app) return;
 
+	/* :has() 를 모르는 브라우저에서도 #page 의 overflow-x:clip 규칙(스크롤 컨테이너 제거)이
+	   걸리도록 클래스를 직접 붙인다(v0.2.19). */
+	var pageEl = document.getElementById('page');
+	if (pageEl && pageEl.contains(app)) pageEl.classList.add('vrs-clip');
+	document.documentElement.classList.add('vrs-clip-host');
+
 	var d = app.dataset || {};
 	var cfg = {
 		mid: d.mid || '',
@@ -273,9 +279,12 @@
 			var body = JSON.stringify({ srl: srl, p: data.p, t: data.t, r: data.r });
 			var token = csrfToken();
 			if (navigator.sendBeacon) {
-				/* 페이지를 떠날 때도 확실히 보낸다 */
+				/* 페이지를 떠날 때도 확실히 보낸다.
+				   sendBeacon 은 헤더를 붙일 수 없어 CSRF 토큰 검사가 켜진 사이트에서는 403 이 났다.
+				   코어 checkCSRF() 는 주소의 _rx_csrf_token 도 읽으므로 토큰을 주소에 싣는다(v0.3.0). */
 				var blob = new Blob([body], { type: 'application/json' });
-				if (navigator.sendBeacon(cfg.api, blob)) return;
+				var beaconUrl = cfg.api + (token ? ((cfg.api.indexOf('?') < 0 ? '?' : '&') + '_rx_csrf_token=' + encodeURIComponent(token)) : '');
+				if (navigator.sendBeacon(beaconUrl, blob)) return;
 			}
 			request(cfg.api, { method: 'POST', body: body, headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token } }).catch(function () {});
 		}
@@ -611,6 +620,97 @@
 	}
 
 	/* ------------------------------------------------------------------
+	   카드형 요약 두 줄 꽉 채우기 (v0.2.22)
+	     list.html 이 요약 원문을 넉넉히(480) 담고 CSS(.vrs-card-sum)가 두 줄로 자르므로,
+	     두 줄이 넘치는 원문은 두째 줄이 꽉 찬 채 '…' 로 끝난다.
+	     다만 원문 자체가 한 줄과 두 줄 사이 길이면 두째 줄에 한두 글자만 남는다.
+	     실제 조판을 재어(보이지 않는 복제본으로) 두째 줄이 반도 못 채우면
+	     한 줄 말줄임(.vrs-sum-1l)으로 바꾼다. 원문 텍스트는 건드리지 않는다.
+	   ------------------------------------------------------------------ */
+	function initCardSummary() {
+		var list = document.getElementById('vrs-docs');
+		if (!list) return;
+		var sums = $$('.vrs-card-sum', list);
+		if (!sums.length) return;
+		var raf = 0;
+
+		/* 이 요약을 한 줄로 자를지 판단: '' = 그대로(한 줄에 다 들어가거나 두 줄이 꽉 참), '1l' = 한 줄 말줄임 */
+		function decide(el) {
+			var w = Math.floor(el.clientWidth);
+			if (w <= 0) return '';
+			var cs;
+			try { cs = window.getComputedStyle(el); } catch (e) { return ''; }
+			if (!cs || cs.display === 'none' || cs.visibility === 'hidden') return '';
+			var lh = parseFloat(cs.lineHeight);
+			if (!lh) return '';
+			/* 상태 클래스와 무관하게 원래(두 줄 클램프) 조판을 재도록 숨은 복제본을 만든다 */
+			var probe = el.cloneNode(true);
+			probe.classList.remove('vrs-sum-1l');
+			probe.setAttribute('aria-hidden', 'true');
+			probe.style.cssText = 'position:absolute!important;left:-99999px!important;top:0!important;visibility:hidden!important;pointer-events:none!important;width:' + w + 'px!important;max-width:none!important;';
+			el.parentNode.appendChild(probe);
+			var out = '';
+			try {
+				var pr = probe.getBoundingClientRect();
+				var lines = Math.round(pr.height / lh);
+				if (lines === 2) {
+					var rects = null;
+					try {
+						var range = document.createRange();
+						range.selectNodeContents(probe);
+						rects = range.getClientRects();
+					} catch (e2) { rects = null; }
+					if (rects && rects.length) {
+						/* getClientRects 는 클램프로 가려진 세째 줄 뒤도 돌려준다 — 보이는 두째 줄만 고른다 */
+						var line2Top = pr.top + (lines - 1) * lh;
+						var min = Infinity, max = -Infinity;
+						for (var i = 0; i < rects.length; i++) {
+							if (Math.abs(rects[i].top - line2Top) > lh * 0.45) continue;
+							if (rects[i].left < min) min = rects[i].left;
+							if (rects[i].right > max) max = rects[i].right;
+						}
+						if (min !== Infinity && (max - min) / w < 0.5) out = '1l';
+					}
+				}
+			} finally {
+				if (probe.parentNode) probe.parentNode.removeChild(probe);
+			}
+			return out;
+		}
+
+		function apply() {
+			raf = 0;
+			sums.forEach(function (el) {
+				var want = decide(el) === '1l';
+				if (want !== el.classList.contains('vrs-sum-1l')) el.classList.toggle('vrs-sum-1l', want);
+			});
+		}
+
+		function schedule() {
+			if (raf) return;
+			raf = (window.requestAnimationFrame || window.setTimeout)(apply, 16);
+		}
+
+		apply();
+		window.addEventListener('resize', schedule);
+		window.addEventListener('load', schedule);
+		if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+			try { document.fonts.ready.then(schedule); } catch (e) {}
+		}
+		if (window.ResizeObserver) {
+			try { new ResizeObserver(schedule).observe(list); } catch (e) {}
+		}
+		/* 카드형/줄 목록 전환 뒤 다시 잰다 (initListStyle 의 클릭 처리가 먼저 돈다) */
+		var tog = document.getElementById('vrs-listtog');
+		if (tog) {
+			tog.addEventListener('click', function (e) {
+				var b = (e.target && e.target.closest) ? e.target.closest('[data-list-style]') : null;
+				if (b) schedule();
+			});
+		}
+	}
+
+	/* ------------------------------------------------------------------
 	   본문 문단 나누기
 
 	   라이믹스는 본문을 <div class="document_123_4 rhymix_content xe_content"> 래퍼 하나에
@@ -718,6 +818,36 @@
 	}
 
 	/* ------------------------------------------------------------------
+	   책 넘김 마지막 쪽 안내 (v0.2.32)
+	   · 마지막 쪽에서 더 넘기려는데 다음 글이 없으면 "더 이상 회차가
+	     존재하지 않습니다." 를 잠깐 띄운다. 요소는 하나만 만들어 재사용하고
+	     2.4초 뒤 스스로 사라진다.
+	   ------------------------------------------------------------------ */
+	var lastPageToast = (function () {
+		var el = null, timer = 0;
+		var TEXT = '더 이상 회차가 존재하지 않습니다.';
+		function ensure() {
+			if (el) return el;
+			el = document.createElement('div');
+			el.id = 'vrs-last-toast';
+			el.className = 'vrs-toast';
+			el.setAttribute('role', 'status');
+			el.setAttribute('aria-live', 'polite');
+			app.appendChild(el);
+			return el;
+		}
+		return function (text) {
+			var t = ensure();
+			t.textContent = text || TEXT;
+			t.classList.remove('on');
+			void t.offsetWidth;	/* 연달아 불러도 나타남 동작이 처음부터 다시 시작되게 */
+			t.classList.add('on');
+			window.clearTimeout(timer);
+			timer = window.setTimeout(function () { el.classList.remove('on'); timer = 0; }, 2400);
+		};
+	})();
+
+	/* ------------------------------------------------------------------
 	   뷰어 — 본문 문단 나누기와 이어 읽기
 	   ------------------------------------------------------------------ */
 	function Viewer() {
@@ -739,6 +869,10 @@
 		var jumped = false;
 		var saveTimer = null;
 		var lastSaveAt = 0;
+		var resumeTimer = 0;
+		var resumeDone = false;
+		var snavEl = document.getElementById('vrs-snav');
+		var mbarEl = document.getElementById('vrs-mbar');
 		var mode = null;
 		var book = null;
 		var spread = 1;
@@ -787,11 +921,335 @@
 			return Math.max(0, Math.min(1, (window.pageYOffset - top + 80) / height));
 		}
 
+		/* 글 상단 메뉴바(#vrs-mbar) 붙박이와 닫기(X) —
+		   sticky top 은 CSS 가 calc(--vrs-top-h + --vrs-hd-h + 8px) 로 계산한다. 여기서는 상단 바(#vrs-hd)의
+		   실측 높이를 --vrs-hd-h 로 넣고, 메뉴바가 상단 바 아래에 붙은 상태(.is-stuck)를 표시한다.
+		   붙기 전 흐름 안 메뉴바의 아래 끝(mbarFlowBottom)은 syncSnav·topSafe 가 기준으로 쓴다.
+		   X(#vrs-mbar-x)는 자동 스크롤 퀵메뉴(#vrs-as)의 X 와 같은 규칙 — 스킨 설정의 숨김 시간(hideHours) 동안
+		   localStorage vrs:mbar_hidden_until 시각까지 숨기고, 0 이하면 이 페이지에서만 숨긴다. */
+		var MBAR_STICK_GAP = 8;
+		var MBAR_HIDE_KEY = 'vrs:mbar_hidden_until';
+		var mbarSessionHidden = false;
+		var mbarReshowTimer = 0;
+		var mbarHeightCache = 0;
+		function mbarHideHours() {
+			var h = NaN;
+			try {
+				var mc = window.vrsMbarConfig;
+				if (mc && mc.hideHours !== undefined) h = parseFloat(mc.hideHours);
+				else if (window.vrsAutoscrollConfig && window.vrsAutoscrollConfig.hideHours !== undefined) h = parseFloat(window.vrsAutoscrollConfig.hideHours);
+			} catch (e) {}
+			if (isNaN(h)) h = 24;	/* 자동 스크롤과 같은 안전한 기본값 */
+			return Math.max(0, h);
+		}
+		function mbarHiddenUntil() {
+			var u = parseInt(lsGet(MBAR_HIDE_KEY), 10) || 0;
+			if (!u) return 0;
+			if (u <= Date.now()) { lsRemove(MBAR_HIDE_KEY); return 0; }
+			return u;
+		}
+		function mbarIsHidden() {
+			return mbarSessionHidden || mbarHiddenUntil() > 0;
+		}
+		function applyMbarVisibility() {
+			if (!mbarEl) return;
+			var hidden = mbarIsHidden();
+			if (mbarEl.hidden !== hidden) mbarEl.hidden = hidden;
+			if (hidden) mbarEl.classList.remove('is-stuck');
+		}
+		/* 메뉴바의 흐름 속 높이 — 숨긴 동안에도 syncSnav·topSafe 기준이 흔들리지 않게 마지막 높이를 기억한다 */
+		function mbarSpaceHeight() {
+			if (mbarEl) {
+				var hh = mbarEl.offsetHeight || 0;
+				if (hh > 0) mbarHeightCache = hh;
+			}
+			return mbarHeightCache;
+		}
+		function scheduleMbarReshow() {
+			if (mbarReshowTimer) { window.clearTimeout(mbarReshowTimer); mbarReshowTimer = 0; }
+			var u = mbarHiddenUntil();
+			if (!u) return;
+			var wait = u - Date.now();
+			mbarReshowTimer = window.setTimeout(function () {
+				mbarReshowTimer = 0;
+				applyMbarVisibility();
+				updateStickyMbar();
+				syncSnav();
+			}, Math.min(wait + 200, 2147483000));
+		}
+		function hideMbar() {
+			var hours = mbarHideHours();
+			if (hours > 0) {
+				lsSet(MBAR_HIDE_KEY, String(Date.now() + hours * 3600 * 1000));
+				scheduleMbarReshow();
+			} else {
+				mbarSessionHidden = true;	/* 이 페이지에서만 숨김 — 새로 들어오면 다시 보임 */
+			}
+			applyMbarVisibility();
+			updateStickyMbar();
+			syncSnav();
+		}
+		function mbarFlowBottom() {
+			if (!mbarEl) return 0;
+			/* offsetTop·getBoundingClientRect 는 sticky 로 내려앉은 위치를 포함하므로, sticky 와 무관한
+			   본문 상자 #vrs-viewer 의 흐름 위치 + 안쪽 위 여백(= 메뉴바가 놓이는 흐름 자리)에서 잰다.
+			   (_viewer.html 에서 vrs-resume 은 position:fixed 라 흐름을 차지하지 않고 메뉴바가 맨 앞이다) */
+			var v = document.getElementById('vrs-viewer');
+			var y = window.pageYOffset || 0;
+			var top;
+			if (v) {
+				var pad = 0;
+				try { pad = parseFloat(window.getComputedStyle(v).paddingTop) || 0; } catch (e) {}
+				top = v.getBoundingClientRect().top + y + pad;
+			} else {
+				top = mbarEl.getBoundingClientRect().top + y;
+			}
+			return top + mbarSpaceHeight();
+		}
+		function updateStickyMbar() {
+			var hd = document.getElementById('vrs-hd');
+			if (!hd) return;
+			var hh = Math.round(hd.getBoundingClientRect().height || 0);
+			if (hh > 0) document.documentElement.style.setProperty('--vrs-hd-h', hh + 'px');
+			if (!mbarEl) return;
+			if (mbarEl.hidden) { mbarEl.classList.remove('is-stuck'); return; }
+			var stickTop = hd.getBoundingClientRect().bottom + MBAR_STICK_GAP;
+			var stuck = (window.pageYOffset || 0) > 4 && mbarEl.getBoundingClientRect().top <= stickTop + 0.5;
+			mbarEl.classList.toggle('is-stuck', stuck);
+		}
+		if (mbarEl) {
+			var mbarXBtn = document.getElementById('vrs-mbar-x');
+			if (mbarXBtn) mbarXBtn.addEventListener('click', function (e) {
+				e.preventDefault();
+				e.stopPropagation();
+				hideMbar();
+			});
+		}
+
+		/* 상단 바(.vrs-hd)와 레이아웃 고정 헤더에 가리지 않는 기준 오프셋(v0.3.2) */
+		function topSafe(extra) {
+			var hd = document.getElementById('vrs-hd');
+			var topH = 0;
+			try { topH = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--vrs-top-h')) || 0; } catch (e) {}
+			var hdH = hd ? (hd.getBoundingClientRect().height || 0) : 0;
+			/* 스크롤 모드에서는 글 상단 메뉴바(#vrs-mbar)가 상단 바 아래에 붙박이로 따라오므로 그 높이만큼 더 비켜 준다 */
+			var mbarH = (mbarEl && mode === 'scroll') ? (mbarSpaceHeight() + MBAR_STICK_GAP) : 0;
+			return topH + hdH + mbarH + (typeof extra === 'number' ? extra : 12);
+		}
+
+		/* 우측 보조 내비(v0.3.2 · v1.0.0) — 스크롤이 본문에 들어가 상단 메뉴바가 위로 지나가면 보이고,
+		   글 끝(마지막 화면)에 닿으면 숨긴다. 책 넘김·좁은 화면에서는 숨긴다.
+		   v1.0.0: 화면 오른쪽 여백에 떠 있던 것을 본문 상자(.content_area, 전체 화면은 #vrs-app)의
+		   우측 선에 바짝 붙도록 left 를 계산한다. 화면이 좁으면 화면 안으로, 자동 스크롤 퀵메뉴
+		   (#vrs-as, 고정)가 실제로 떠 있고 이 내비와 세로로 겹치는 자리면 그 왼쪽으로 밀어 넣는다.
+		   내비 어디를 잡고(버튼·링크 위에서도) 3px 넘게 끌면 화면 안 원하는 곳으로 옮길 수 있고,
+		   놓은 위치는 localStorage vrs:snav_pos {"left":..,"top":..} 에 기억한다. 저장 위치가 있으면
+		   위 자동 계산 대신 그 자리를 쓰고(화면 안으로 clamp, is-flush 해제), 기본 자리 가까이(12px
+		   이내)에 놓거나 구분선(.vrs-snav-sep)을 두 번 누르면 저장을 지워 자동 자리로 돌아간다.
+		   끌고 놓은 뒤의 click 한 번은 캡처 단계에서 막아 버튼(맨 위로·이전/다음 글·목록)이 실행되지
+		   않게 한다. */
+		var SNAV_POS_KEY = 'vrs:snav_pos';
+		var SNAV_SNAP_PX = 12;
+		var SNAV_BOTTOM_OFF = 76;	/* css/viewer.css .vrs-snav 의 bottom:76px — 기본 자리 */
+		var snavPos = (function () {
+			var raw = lsGet(SNAV_POS_KEY);
+			if (!raw) return null;
+			try {
+				var o = JSON.parse(raw);
+				if (o && typeof o.left === 'number' && typeof o.top === 'number' && isFinite(o.left) && isFinite(o.top)) {
+					return { left: o.left, top: o.top };
+				}
+			} catch (e) {}
+			return null;
+		})();
+		var snavDrag = null;
+		var snavSuppressClick = false;
+		var snavSuppressTimer = 0;
+
+		function snavMetrics() {
+			return {
+				w: snavEl.offsetWidth || 44,
+				h: snavEl.offsetHeight || 0,
+				cw: document.documentElement.clientWidth || window.innerWidth || 0,
+				ch: window.innerHeight || document.documentElement.clientHeight || 0
+			};
+		}
+
+		/* 기본 자리(본문 상자 우측 선에 바짝 붙는 자리, 전체 보기에서는 화면 오른쪽 끝 여백) */
+		function snavDefaultPos() {
+			var box = document.querySelector('.content_area') || document.getElementById('vrs-app');
+			var rect = box ? box.getBoundingClientRect() : null;
+			var m = snavMetrics();
+			var edge = rect ? Math.round(rect.right) : m.cw;
+			/* 화면 밖으로 나가지 않을 최대 위치 */
+			var maxLeft = m.cw - m.w - 6;
+			/* 자동 스크롤 퀵메뉴(#vrs-as)가 떠 있고 세로로 겹치면 그 왼쪽으로 비켜 세운다 */
+			var asEl = document.getElementById('vrs-as');
+			if (asEl && document.documentElement.classList.contains('vrs-as-live')) {
+				var ar = asEl.getBoundingClientRect();
+				var navBottom = m.ch - SNAV_BOTTOM_OFF;
+				var navTop = navBottom - m.h;
+				if (ar.width > 0 && ar.height > 0 && navTop < ar.bottom + 8 && navBottom > ar.top - 8) {
+					maxLeft = Math.min(maxLeft, Math.round(ar.left) - m.w - 8);
+				}
+			}
+			var left = Math.min(edge, maxLeft);
+			if (left < 4) left = 4;
+			return { left: left, top: Math.round(m.ch - SNAV_BOTTOM_OFF - m.h), edge: edge };
+		}
+
+		/* 끌어 놓은 자리(저장 위치)를 화면 안으로 clamp 해서 적용한다 */
+		function applySnavPos(left, top) {
+			if (!snavEl) return null;
+			var m = snavMetrics();
+			var maxL = Math.max(0, m.cw - m.w);
+			var maxT = Math.max(0, m.ch - m.h);
+			var l = Math.round(Math.min(Math.max(left, 0), maxL));
+			var t = Math.round(Math.min(Math.max(top, 0), maxT));
+			snavEl.style.left = l + 'px';
+			snavEl.style.top = t + 'px';
+			snavEl.style.right = 'auto';
+			snavEl.style.bottom = 'auto';
+			snavEl.classList.remove('is-flush');
+			return { left: l, top: t };
+		}
+
+		/* 저장한 위치를 지우고 자동 flush 자리로 되돌린다(기본 자리 근처에 놓거나 구분선을 두 번 누를 때) */
+		function resetSnavPos() {
+			snavPos = null;
+			lsRemove(SNAV_POS_KEY);
+			if (!snavEl) return;
+			snavEl.style.left = '';
+			snavEl.style.right = '';
+			snavEl.style.top = '';
+			snavEl.style.bottom = '';
+			snavEl.classList.remove('is-flush');
+			if (!snavEl.hidden) positionSnav();
+		}
+
+		function positionSnav() {
+			if (!snavEl) return;
+			if (snavDrag && snavDrag.moved) return;	/* 끄는 동안에는 끌기 좌표가 기준 */
+			if (snavPos) { applySnavPos(snavPos.left, snavPos.top); return; }
+			var p = snavDefaultPos();
+			snavEl.style.left = p.left + 'px';
+			snavEl.style.right = 'auto';
+			snavEl.style.top = '';
+			snavEl.style.bottom = '';
+			/* 상자 우측 선에 정확히 붙었을 때만 왼쪽 모서리를 각지게 해 선과 한 몸처럼 보이게 */
+			snavEl.classList.toggle('is-flush', p.left === p.edge);
+		}
+
+		/* 내비 끌기 — 어느 부분을 잡아도(버튼·링크 위에서도) 3px 넘게 움직이면 끌기 시작 */
+		function snavPoint(e) {
+			if (e.touches && e.touches.length) return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+			if (e.changedTouches && e.changedTouches.length) return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+			return { x: e.clientX, y: e.clientY };
+		}
+		function snavDragStart(e) {
+			if (!snavEl) return;
+			if (e.type === 'mousedown' && e.button !== 0) return;
+			var r = snavEl.getBoundingClientRect();
+			var p = snavPoint(e);
+			snavDrag = { x: p.x, y: p.y, left: r.left, top: r.top, w: r.width, h: r.height, moved: false };
+			/* 링크 기본 드래그·텍스트 선택은 막되 click·dblclick 은 그대로 일어나게 둔다 */
+			if (e.type === 'mousedown' && e.preventDefault) e.preventDefault();
+		}
+		function snavDragMove(e) {
+			if (!snavDrag) return;
+			var p = snavPoint(e);
+			var dx = p.x - snavDrag.x, dy = p.y - snavDrag.y;
+			if (!snavDrag.moved && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
+				snavDrag.moved = true;
+				snavEl.classList.add('is-dragging');
+			}
+			if (!snavDrag.moved) return;
+			var m = snavMetrics();
+			var maxL = Math.max(0, m.cw - snavDrag.w);
+			var maxT = Math.max(0, m.ch - snavDrag.h);
+			snavEl.style.right = 'auto';
+			snavEl.style.bottom = 'auto';
+			snavEl.style.left = Math.round(Math.min(Math.max(snavDrag.left + dx, 0), maxL)) + 'px';
+			snavEl.style.top = Math.round(Math.min(Math.max(snavDrag.top + dy, 0), maxT)) + 'px';
+			snavEl.classList.remove('is-flush');
+			if (e.type === 'touchmove' && e.cancelable) e.preventDefault();
+		}
+		function snavDragEnd() {
+			if (!snavDrag) return;
+			var moved = snavDrag.moved;
+			snavDrag = null;
+			if (!snavEl) return;
+			snavEl.classList.remove('is-dragging');
+			if (!moved) return;
+			var r = snavEl.getBoundingClientRect();
+			var left = Math.round(r.left), top = Math.round(r.top);
+			var d = snavDefaultPos();
+			if (Math.abs(left - d.left) <= SNAV_SNAP_PX && Math.abs(top - d.top) <= SNAV_SNAP_PX) {
+				/* 기본 자리 가까이에 놓았으면 저장을 지우고 원래 자동 flush 자리로 되돌린다 */
+				resetSnavPos();
+			} else {
+				snavPos = { left: left, top: top };
+				lsSet(SNAV_POS_KEY, JSON.stringify(snavPos));
+				applySnavPos(left, top);
+			}
+			/* 끌고 놓은 뒤의 click 한 번은 삼켜 버튼·링크 동작이 실행되지 않게 한다 */
+			snavSuppressClick = true;
+			if (snavSuppressTimer) window.clearTimeout(snavSuppressTimer);
+			snavSuppressTimer = window.setTimeout(function () { snavSuppressClick = false; snavSuppressTimer = 0; }, 400);
+		}
+		if (snavEl) {
+			snavEl.addEventListener('mousedown', snavDragStart);
+			document.addEventListener('mousemove', snavDragMove);
+			document.addEventListener('mouseup', snavDragEnd);
+			snavEl.addEventListener('touchstart', snavDragStart, { passive: true });
+			document.addEventListener('touchmove', snavDragMove, { passive: false });
+			document.addEventListener('touchend', snavDragEnd);
+			document.addEventListener('touchcancel', snavDragEnd);
+			snavEl.addEventListener('dragstart', function (e) { e.preventDefault(); });
+			/* 구분선(빈틈) 줄을 두 번 누르면 저장 위치를 지우고 기본 자리로 되돌린다 */
+			snavEl.addEventListener('dblclick', function (e) {
+				var t = e.target;
+				if (t && t.closest && t.closest('.vrs-snav-sep')) {
+					e.preventDefault();
+					resetSnavPos();
+				}
+			});
+		}
+		/* 끌기 뒤의 click 한 번을 캡처 단계에서 막는다(드래그로 페이지 이동·맨 위로가 실행되지 않게) */
+		document.addEventListener('click', function (e) {
+			if (!snavSuppressClick) return;
+			snavSuppressClick = false;
+			if (snavSuppressTimer) { window.clearTimeout(snavSuppressTimer); snavSuppressTimer = 0; }
+			e.preventDefault();
+			e.stopPropagation();
+			if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+		}, true);
+
+		function syncSnav() {
+			if (!snavEl) return;
+			var show = false;
+			if (mode === 'scroll' && !isNarrow() && mbarEl) {
+				var y = window.pageYOffset || 0;
+				var hd = document.getElementById('vrs-hd');
+				/* 메뉴바가 상단 바 아래에 붙박이(.is-stuck)로 따라와도 기준은 흐름 안 원래 자리.
+				   상단 바의 아래 끝(y + hdBottom)이 흐름 속 메뉴바 아래 끝을 지나면 보인다. */
+				var hdBottom = hd ? Math.max(0, hd.getBoundingClientRect().bottom) : 0;
+				var mbarBottom = mbarFlowBottom();
+				var artBottom = article ? article.getBoundingClientRect().bottom + y : 0;
+				show = ((y + hdBottom) > (mbarBottom + 4)) && ((y + window.innerHeight) < (artBottom - 8));
+			}
+			snavEl.hidden = !show;
+			app.classList.toggle('vrs-snav-on', show);
+			if (show) positionSnav();
+		}
+
 		function paintProgress() {
 			var r = scrollRatio();
 			if (progressBar) progressBar.style.width = (r * 100).toFixed(2) + '%';
 			if (topBtn) topBtn.hidden = window.pageYOffset < 500;
 			current = measure();
+			updateStickyMbar();
+			syncSnav();
 		}
 
 		/* --- 저장 --- */
@@ -828,8 +1286,20 @@
 			}
 			var el = paras[idx];
 			if (!el) return;
-			var y = el.getBoundingClientRect().top + window.pageYOffset - 90;
-			window.scrollTo({ top: y, behavior: 'smooth' });
+			var er = el.getBoundingClientRect();
+			var paraTop = er.top + window.pageYOffset;
+			var y = paraTop - topSafe(14);
+			/* v0.3.2: 북마크가 문단 안의 어느 높이(q, 0~1)를 가리키면 그 줄이 화면 위쪽(약 34%)에 오게 미세 보정.
+			   짧은 문단이면 문단 윗변이 상단 바에 가리는 곳보다 위로 올라가지 않게 문단 기준 위치를 넘지 않는다. */
+			var frac = Math.max(0, Math.min(1, parseFloat(pos.q) || 0));
+			if (frac > 0 && er.height > 0) {
+				var inset = Math.max(topSafe(14) + 10, Math.min(window.innerHeight * 0.34, window.innerHeight - 90));
+				var lineY = paraTop + er.height * frac;
+				y = Math.min(paraTop - topSafe(14), lineY - inset);
+				if (y < 0) y = 0;
+			}
+			var smooth = !pos.instant;
+			try { window.scrollTo({ top: y, behavior: smooth ? 'smooth' : 'auto' }); } catch (e) { window.scrollTo(0, y); }
 			jumped = true;
 			if (flash) {
 				el.classList.add('vrs-flash');
@@ -837,13 +1307,143 @@
 			}
 		}
 
+		/* ------------------------------------------------------------------
+		   v0.3.2: 메모판에서 게시글에 반영(수정)한 뒤 새로고침되면 수정한 곳으로 돌아가기
+		     · js/memo.js 가 반영 직전에 sessionStorage 'vrs:memo_focus' 에
+		       { srl, q: 수정된 새 글, old: 원문, y: 화면 위쪽 거리(px), r: 비율, vh, p(문단 번호), ts } 를 남긴다.
+		     · 여기서는 본문에서 그 글(없으면 윗문단)을 찾아 같은 화면 위치로 스크롤하고 잠깐 강조한다.
+		     ------------------------------------------------------------------ */
+		function readMemoFocus() {
+			try {
+				var raw = window.sessionStorage.getItem('vrs:memo_focus');
+				if (!raw) return null;
+				var f = JSON.parse(raw);
+				window.sessionStorage.removeItem('vrs:memo_focus');
+				if (!f || String(f.srl) !== String(srl)) return null;
+				if (f.ts && (Date.now() - f.ts) > 10 * 60 * 1000) return null;
+				return f;
+			} catch (e) { return null; }
+		}
+		function normTextMap(text) {
+			var out = '', idx = [], prevSp = true;
+			for (var i = 0; i < text.length; i++) {
+				var ch = text.charAt(i);
+				if (ch === '\u00a0') ch = ' ';
+				if (/\s/.test(ch)) {
+					if (prevSp) continue;
+					out += ' '; idx.push(i); prevSp = true;
+				} else { out += ch; idx.push(i); prevSp = false; }
+			}
+			if (out.charAt(out.length - 1) === ' ') { out = out.slice(0, -1); idx.pop(); }
+			return { s: out, idx: idx };
+		}
+		function findTextInBody(query) {
+			if (!body || !query) return null;
+			var flat = '', entries = [];
+			function walk(node) {
+				for (var n = node.firstChild; n; n = n.nextSibling) {
+					if (n.nodeType === 3) { entries.push({ node: n, base: flat.length }); flat += n.nodeValue; }
+					else if (n.nodeType === 1) {
+						var tag = n.tagName ? n.tagName.toUpperCase() : '';
+						if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'NOSCRIPT' || tag === 'TEMPLATE') continue;
+						if (n.classList && (n.classList.contains('view_copy') || n.classList.contains('vrs-memo-skip'))) continue;
+						if (tag === 'BR') { flat += '\n'; continue; }
+						walk(n);
+					}
+				}
+			}
+			walk(body);
+			if (!flat) return null;
+			var nm = normTextMap(flat);
+			var q = String(query).replace(/[\s\u00a0]+/g, ' ').trim();
+			var pos = -1, qlen = 0;
+			var tries = [q];
+			if (q.length > 80) tries.push(q.slice(0, 80));
+			if (q.length > 36) tries.push(q.slice(0, 36));
+			if (q.length > 16) tries.push(q.slice(0, 16));
+			for (var ti = 0; ti < tries.length; ti++) {
+				if (!tries[ti]) continue;
+				pos = nm.s.indexOf(tries[ti]);
+				if (pos >= 0) { qlen = tries[ti].length; break; }
+			}
+			if (pos < 0) return null;
+			var fStart = nm.idx[pos], fLast = nm.idx[pos + qlen - 1];
+			function toDom(p) {
+				var lo = 0, hi = entries.length - 1;
+				while (lo <= hi) {
+					var mid = (lo + hi) >> 1, e = entries[mid], len = e.node.nodeValue ? e.node.nodeValue.length : 0;
+					if (p < e.base) hi = mid - 1;
+					else if (p >= e.base + len) lo = mid + 1;
+					else return { node: e.node, offset: p - e.base };
+				}
+				return null;
+			}
+			var a = toDom(fStart), b = toDom(fLast);
+			if (!a || !b) return null;
+			var range;
+			try {
+				range = document.createRange();
+				range.setStart(a.node, a.offset);
+				range.setEnd(b.node, Math.min(b.offset + 1, (b.node.nodeValue || '').length));
+			} catch (e) { return null; }
+			var rect = null;
+			try {
+				var rs = range.getClientRects ? range.getClientRects() : null;
+				for (var i = 0; i < (rs ? rs.length : 0); i++) { if (rs[i].width > 0 || rs[i].height > 0) { rect = rs[i]; break; } }
+				if (!rect) rect = range.getBoundingClientRect();
+			} catch (e2) {}
+			var para = null;
+			for (var pi = 0; pi < paras.length; pi++) { if (paras[pi].contains(a.node)) { para = paras[pi]; break; } }
+			if (para && (!rect || (!rect.width && !rect.height))) rect = para.getBoundingClientRect();
+			return (rect && (rect.width || rect.height)) ? { rect: rect, para: para } : null;
+		}
+		function restoreMemoFocus(mf) {
+			if (!mf) return;
+			var vh = window.innerHeight || 600;
+			var offset = (Math.abs(vh - (mf.vh || vh)) < 90 && typeof mf.y === 'number') ? mf.y : (Number(mf.r) || 0.35) * vh;
+			offset = Math.max(topSafe(14) + 12, Math.min(vh * 0.7, offset));
+			var hit = findTextInBody(mf.q) || (mf.old ? findTextInBody(mf.old) : null);
+			var pEl = null;
+			if (hit && hit.para) pEl = hit.para;
+			var pIdx = pEl ? paras.indexOf(pEl) : -1;
+			if (pIdx < 0 && typeof mf.p === 'number' && paras[mf.p]) { pIdx = mf.p; pEl = paras[pIdx]; }
+			if (mode === 'book' && book) {
+				if (pIdx >= 0) { book.gotoPara(pIdx); jumped = true; paintProgress(); }
+				return;
+			}
+			var targetTop = null;
+			if (hit && hit.rect) targetTop = hit.rect.top + window.pageYOffset - offset;
+			else if (pEl) targetTop = pEl.getBoundingClientRect().top + window.pageYOffset - offset;
+			if (targetTop === null) return;
+			try { window.scrollTo({ top: Math.max(0, Math.round(targetTop)), behavior: 'auto' }); } catch (e) { window.scrollTo(0, Math.max(0, Math.round(targetTop))); }
+			jumped = true;
+			if (pEl) {
+				pEl.classList.add('vrs-flash');
+				window.setTimeout(function () { pEl.classList.remove('vrs-flash'); }, 2200);
+			}
+			paintProgress();
+		}
+
+		function hideResume() {
+			if (resumeTimer) { window.clearTimeout(resumeTimer); resumeTimer = 0; }
+			if (resumeBox) resumeBox.hidden = true;
+		}
+
 		function showResume(pos) {
 			if (!resumeBox || !cfg.resumeNotice) return;
 			if (!pos || (pos.p || 0) <= 0) return;
+			if (resumeDone) return;	/* v0.3.2: 안내는 한 번만 띄운다 */
+			resumeDone = true;
 			if (resumeTx) {
 				resumeTx.innerHTML = '지난번 <b>' + percent(pos) + '%</b> 읽은 대목부터 이어 봅니다.';
 			}
 			resumeBox.hidden = false;
+			/* v0.3.2: 10초 뒤 저절로 사라진다(타이머는 한 번만). 버튼을 누르면 기존대로 동작 */
+			if (resumeTimer) window.clearTimeout(resumeTimer);
+			resumeTimer = window.setTimeout(function () {
+				resumeTimer = 0;
+				resumeBox.hidden = true;
+			}, 10000);
 			var go = document.getElementById('vrs-resume-go');
 			var first = document.getElementById('vrs-resume-first');
 			var close = document.getElementById('vrs-resume-x');
@@ -851,10 +1451,10 @@
 			if (first) first.addEventListener('click', function () {
 				if (mode === 'book' && book) { book.first(); paintProgress(); }
 				else window.scrollTo({ top: 0, behavior: 'smooth' });
-				resumeBox.hidden = true;
+				hideResume();
 				Pos.save(srl, { p: 0, t: total, r: 0 });
 			});
-			if (close) close.addEventListener('click', function () { resumeBox.hidden = true; });
+			if (close) close.addEventListener('click', hideResume);
 		}
 
 		/* --- 책 넘김 --- */
@@ -863,11 +1463,20 @@
 			wrap.className = 'vrs-book';
 			var bar = document.createElement('div');
 			bar.className = 'vrs-book-bar';
+			/* 작성자·관리자에게만(data-edit-url): 책 넘김 바에 [수정] 링크를 둔다(v0.3.1).
+			   책 넘김 모드에서는 글 머리(.vrs-article-hd)를 감추므로 바에서 바로 고칠 수 있게 한다. */
+			var editUrl = viewer.getAttribute('data-edit-url') || '';
+			var editHtml = '';
+			if (editUrl) {
+				var editHref = editUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+				editHtml = '<a class="vrs-btn vrs-btn-sm vrs-book-edit" href="' + editHref + '" title="이 글 수정">' +
+					'<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-pencil"></use></svg><span class="vrs-edit-tx">수정</span></a>';
+			}
 			bar.innerHTML = '<button type="button" class="vrs-btn vrs-btn-sm vrs-btn-i" data-nav="prev" aria-label="이전 쪽" title="이전 쪽">' +
 				'<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-left"></use></svg></button>' +
 				'<span class="vrs-book-pg"></span>' +
 				'<button type="button" class="vrs-btn vrs-btn-sm vrs-btn-i" data-nav="next" aria-label="다음 쪽" title="다음 쪽">' +
-				'<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-right"></use></svg></button>';
+				'<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-right"></use></svg></button>' + editHtml;
 			var win = document.createElement('div');
 			win.className = 'vrs-book-win';
 			win.tabIndex = 0;
@@ -905,12 +1514,31 @@
 				if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
 			}
 
+			/* 책 넘김 모드에서는 본문만 남기므로, 화면 높이에서 상단 바·책 넘김 바·여백을 뺀
+			   나머지를 책 창(.vrs-book-view) 높이로 준다(v0.2.26). 실제 위치를 재서 계산하므로
+			   일반 화면(레이아웃 헤더가 있어 상단 바가 내려가 있음)과 vrs_full=1 전체 화면,
+			   1쪽/2쪽 펼침, 모바일에서 모두 같은 규칙으로 화면을 꽉 채운다. */
+			function bookViewHeight() {
+				var y = window.pageYOffset || document.documentElement.scrollTop || 0;
+				var winDocTop = win.getBoundingClientRect().top + y;
+				var cs = null;
+				try { cs = window.getComputedStyle(win); } catch (e) {}
+				var pt = cs ? (parseFloat(cs.paddingTop) || 0) : 0;
+				var pb = cs ? (parseFloat(cs.paddingBottom) || 0) : 0;
+				var bd = cs ? ((parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0)) : 0;
+				var bottomGap = isNarrow() ? 8 : 12;
+				var avail = window.innerHeight - winDocTop - pt - pb - bd - bottomGap;
+				return Math.max(220, Math.round(avail));
+			}
+
 			function layout(keepPara) {
 				var paraIdx = typeof keepPara === 'number' ? keepPara : current;
-				var width = view.clientWidth || (win.clientWidth - (parseFloat(getComputedStyle(win).paddingLeft) * 2));
+				/* 칸 폭을 정수로 자르면(clientWidth) 실제 칸 폭과 어긋나 쪽을 넘길수록 옆으로 밀린다.
+				   소수까지 담기는 실제 폭으로 계산해 브라우저가 만든 칸과 정확히 맞춘다(v0.2.26). */
+				var width = view.getBoundingClientRect().width || view.clientWidth || (win.clientWidth - (parseFloat(getComputedStyle(win).paddingLeft) * 2));
 				per = (effectiveSpread() === 2) ? 2 : 1;
 				gap = per === 2 ? 80 : 0;
-				col = Math.floor((width - gap * (per - 1)) / per);
+				col = (width - gap * (per - 1)) / per;
 				if (per === 2 && (!isFinite(col) || col < 260)) {
 					/* 창이 좁아 두 컬럼이 여유 있게 들어가지 않으면 1쪽으로 대신 보여 준다 */
 					per = 1;
@@ -922,8 +1550,11 @@
 					gap = 0;
 					col = Math.max(160, Math.round(width));
 				}
-				h = Math.max(220, Math.round(window.innerHeight * (isNarrow() ? 0.62 : 0.72)));
-				flow.style.columnWidth = col + 'px';
+				h = bookViewHeight();
+				/* column-width 와 column-count 를 함께 지정하면 넓은 전체 화면(vrs_full=1)에서 크롬이
+				   두 칸을 한 쪽에 놓지 않고 한 칸씩 건너뛰어 배치했다(v0.2.26). 칸 수만 지정하면
+				   브라우저가 (폭 - 간격) / 칸수 로 칸 폭을 계산하므로 위의 col 값과도 맞는다. */
+				flow.style.columnWidth = 'auto';
 				flow.style.columnCount = String(per);
 				flow.style.columnGap = gap + 'px';
 				flow.style.height = h + 'px';
@@ -950,15 +1581,21 @@
 				var prev = bar.querySelector('[data-nav="prev"]');
 				var next = bar.querySelector('[data-nav="next"]');
 				if (prev) prev.disabled = page <= 0;
-				if (next) next.disabled = page >= pages - 1;
+				/* 마지막 쪽에서도 '다음 쪽' 버튼은 살려 둔다(v0.2.32): 누르면 다음 글로 넘어가거나,
+				   다음 글이 없으면 더 이상 회차가 없다는 안내를 띄운다. */
+				if (next) next.disabled = false;
 			}
 
 			function go(delta) {
 				var next = page + delta;
 				if (next < 0) return;
 				if (next > pages - 1) {
-					var link = delta > 0 ? viewer.getAttribute('data-next-url') : viewer.getAttribute('data-prev-url');
-					if (link) window.location.href = link;
+					if (delta > 0) {
+						var link = viewer.getAttribute('data-next-url');
+						if (link) { window.location.href = link; return; }
+						/* 다음 글이 없을 때(마지막 책 넘김) 안내 문구(v0.2.32) */
+						lastPageToast();
+					}
 					return;
 				}
 				page = next;
@@ -992,8 +1629,10 @@
 				go(btn.getAttribute('data-nav') === 'next' ? 1 : -1);
 			});
 			win.addEventListener('click', function (e) {
-				if (e.target.closest && e.target.closest('.vrs-book-zone')) {
-					go(e.target.classList.contains('next') ? 1 : -1);
+				/* 화살표 아이콘(svg/use)을 눌러도 그 감싸는 영역의 next/prev 를 따른다(v0.2.32) */
+				var zone = (e.target && e.target.closest) ? e.target.closest('.vrs-book-zone') : null;
+				if (zone) {
+					go(zone.classList.contains('next') ? 1 : -1);
 					return;
 				}
 				if (e.target.closest && e.target.closest('a')) return;
@@ -1106,6 +1745,8 @@
 				if (!book) book = Book();
 				mode = 'book';
 				app.classList.add('is-book');
+				/* 책 넘김은 본문만 화면에 채우므로, 스크롤해 있던 위치를 맨 위로 되돌린 뒤 조판한다 */
+				if (window.pageYOffset) window.scrollTo(0, 0);
 				syncSpread();
 				book.open();
 				book.gotoPara(paraNow);
@@ -1116,7 +1757,7 @@
 				syncSpread();
 				var el = paraNow > 0 ? paras[paraNow] : null;
 				if (el) {
-					var y = el.getBoundingClientRect().top + window.pageYOffset - 90;
+					var y = el.getBoundingClientRect().top + window.pageYOffset - topSafe(14);
 					window.scrollTo(0, Math.max(0, y));
 				}
 			}
@@ -1289,10 +1930,13 @@
 			initFont();
 			initDrawer();
 
+			/* v0.3.2: 메모판에서 수정을 반영하고 새로고침된 경우 — 수정한 곳으로 돌아가는 것이 이어 읽기보다 우선한다 */
+			var memoFocus = readMemoFocus();
 			/* 처음 읽던 자리 불러오기 */
 			var initial = cfg.resume ? Pos.loadOne(srl) : Promise.resolve(null);
 			initial.then(function (pos) {
 				saved = pos;
+				if (memoFocus) return;
 				if (!pos || (pos.p || 0) <= 0) return;
 				showResume(pos);
 				/* 책 넘김으로 열렸다면 조판 뒤에 자리를 잡는다 */
@@ -1303,6 +1947,9 @@
 					window.setTimeout(function () { goTo(pos, true); }, 120);
 				}
 			});
+			if (memoFocus) {
+				window.setTimeout(function () { restoreMemoFocus(memoFocus); }, 280);
+			}
 
 			/* 한 화면에 보일 쪽 수: 방문자가 고른 값이 있으면 그것, 없으면 게시판 설정 */
 			var storedSpread = parseInt(lsGet('vrs:spread'), 10);
@@ -1318,8 +1965,22 @@
 				wheelBtn.addEventListener('click', function () { setWheel(!wheelOn); });
 			}
 
+			/* 글 상단 메뉴바: 숨김 시간이 남아 있으면 시작부터 감추고, 흐름 속 높이는 감추기 전에 재 둔다 */
+			mbarSpaceHeight();
+			applyMbarVisibility();
+			scheduleMbarReshow();
 			var defaultMode = lsGet('vrs:mode') || cfg.readDefault;
 			setMode(defaultMode, false);
+			/* 글 상단 메뉴바 붙박이 기준(--vrs-hd-h·.is-stuck)을 바로 잡고, 글꼴·이미지 로딩이나
+			   상단 바 크기 변화 때도 다시 잡는다 */
+			updateStickyMbar();
+			(function () {
+				var hdEl = document.getElementById('vrs-hd');
+				if (hdEl && window.ResizeObserver) {
+					try { new ResizeObserver(function () { updateStickyMbar(); }).observe(hdEl); } catch (e) {}
+				}
+				[80, 300, 900].forEach(function (ms) { window.setTimeout(updateStickyMbar, ms); });
+			})();
 
 			window.addEventListener('scroll', function () { paintProgress(); scheduleSave(); }, { passive: true });
 			window.addEventListener('resize', function () {
@@ -1327,6 +1988,11 @@
 				if (mode === 'book' && book) book.layout(current);
 				paintProgress();
 			});
+			/* v1.0.0: 자동 스크롤 퀵메뉴가 켜지고 꺼질 때(html.vrs-as-live 변화)도 내비 위치를 다시 잡는다(끄는 동안에는 건너뜀) */
+			if (window.MutationObserver) {
+				new MutationObserver(function () { if (snavEl && !snavEl.hidden) positionSnav(); })
+					.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+			}
 			window.addEventListener('pagehide', function () { persist(true); });
 			document.addEventListener('visibilitychange', function () {
 				if (document.visibilityState === 'hidden') persist(true);
@@ -1338,6 +2004,9 @@
 			if (mb) mb.addEventListener('click', function () { setMode('book', true); });
 
 			if (topBtn) topBtn.addEventListener('click', function () {
+				/* 책 넘김 일반 화면(v0.2.29)에서는 책 창 아래로 스크롤할 수 있으므로,
+				   스크롤해 내려가 있으면 먼저 맨 위로 올라간다(전체 화면처럼 스크롤이 없을 때만 첫 쪽으로) */
+				if (window.pageYOffset > 0) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
 				if (mode === 'book' && book) { book.layout(0); return; }
 				window.scrollTo({ top: 0, behavior: 'smooth' });
 			});
@@ -1392,6 +2061,19 @@
 			});
 
 			paintProgress();
+
+			/* 읽기 도구(js/extras.js)가 쓰는 최소한의 공개 창구 (v0.3.0) */
+			window.vrsViewer = {
+				srl: srl,
+				paras: function () { return paras; },
+				current: function () { return (mode === 'book' && book) ? book.currentPara() : current; },
+				mode: function () { return mode; },
+				ratio: scrollRatio,
+				goPara: function (idx, flash) { goTo({ p: idx }, flash); },
+				goParaAt: function (idx, frac, flash) { goTo({ p: idx, q: frac }, flash); },
+				relayout: function () { if (mode === 'book' && book) { book.layout(book.currentPara()); } paintProgress(); }
+			};
+			try { document.dispatchEvent(new Event('vrs:ready')); } catch (e) {}
 		}
 
 		init();
@@ -1747,7 +2429,17 @@
 	   상단 바 위치 보정
 	   레이아웃에 화면 위에 고정된 메뉴 바(예: mh_justice 의 .gtco-nav)가 있으면
 	   .vrs-hd 가 그 아래에 붙도록 sticky top 을 실측값(--vrs-top-h)으로 바꾸고,
-	   첫 화면에서 바 윗쪽이 메뉴 바에 가리지 않도록 컨테이너를 그만큼 내린다.
+	   맨 위(스크롤 0)에서 게시판을 감싼 상자(.content_area 등)의 윗쪽 — 둥근 모서리와
+	   그림자까지 — 이 메뉴 바 뒤로 들어가지 않도록 상자를 그만큼 내린다.
+	   v0.2.16 은 #vrs-app 에만 margin 을 줬는데, 레이아웃의 .content_area margin-top 과
+	   margin 이 겹쳐 사라져 상자는 1px 만 내려갔고, 그래서 맨 위에서도 상자 윗쪽 10px 가
+	   헤더 뒤로 잘려 보였다(v0.2.19).
+	   v0.2.19 는 부모와 윗변이 같을 때만 한 단계 올라갔는데, 레이아웃의 Visual 영역을
+	   '사용 안함' 으로 두면 .jcont 안 맨 위에 현재위치(브레드크럼 .Menu_Position)가 끼어
+	   .jcont→#vrs-app 사이에서 멈춰 .content_area 를 놓쳤고, Visual 영역이 없어 레이아웃이
+	   준 container margin-top(70px)이 헤더(91px)보다 작아 상단이 다시 헤더 뒤로 잘렸다(v0.2.20).
+	   그래서 고정 선택자나 윗변 비교 대신, #vrs-app 의 조상들을 실제로 훑어 화면에
+	   테두리·그림자·배경을 그리는 가장 바깥 상자를 찾고 그 실측 위치로 보정한다.
 	   ------------------------------------------------------------------ */
 	function initTopBarOffset() {
 		var hd = document.getElementById('vrs-hd');
@@ -1756,33 +2448,95 @@
 		var bars = $$('nav, header, [role="banner"]').filter(function (el) {
 			return !app.contains(el) && !el.contains(app);
 		});
+		/* #vrs-app 을 감싼 조상 사슬: [app, 부모, ..., #page 바로 아래 단계] */
+		var chain = [app];
+		var node = app;
+		while (node.parentElement && node.parentElement.id !== 'page' && node.parentElement !== document.body && node.parentElement !== root) {
+			node = node.parentElement;
+			chain.push(node);
+		}
+		/* 화면에 상자로 보이는 요소(배경·그림·그림자·테두리)인지 */
+		function looksLikeBox(el) {
+			var cs;
+			try { cs = window.getComputedStyle(el); } catch (e) { return false; }
+			if (!cs || cs.display === 'none' || cs.visibility === 'hidden') return false;
+			var bg = cs.backgroundColor || '';
+			if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') return true;
+			if (cs.backgroundImage && cs.backgroundImage !== 'none') return true;
+			if (cs.boxShadow && cs.boxShadow !== 'none') return true;
+			if (parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none') return true;
+			return false;
+		}
+		/* 게시판을 감싼 상자: 사슬에서 가장 바깥쪽에 있는 '보이는 상자'.
+		   Visual 영역 유무로 래퍼 구조가 달라져도 실제 계산값으로 고른다. 없으면 가장 바깥 조상. */
+		var box = chain[chain.length - 1];
+		for (var ci = chain.length - 2; ci >= 0; ci--) {
+			if (looksLikeBox(chain[ci])) { box = chain[ci]; break; }
+		}
+		var boxBaseMt = box.style.marginTop;
 		var raf = 0;
+		/* 헤더 밑단과 게시판 상자 윗선 사이에 두는 여백(px). 0 이면 딱 붙어 잘려 보인다. */
+		var HEAD_GAP = 10;
+		var reserveDoc = 0;	/* 페이지 맨 위에서 본문이 비켜 줄 레이아웃 상단 메뉴 높이(문서 좌표, v0.3.2) */
 
-		function fixedHeaderBottom() {
-			var bottom = 0;
+		/* 레이아웃 상단 메뉴 측정(v0.3.2 — 항목 13)
+		   · fixedBottom: 지금 화면 위쪽에 붙어 있는 position:fixed 메뉴의 아래 끝 → 뷰어 sticky 바의 top(--vrs-top-h)
+		   · reserve    : 페이지 맨 위에서 본문이 비켜 줄 메뉴 높이(문서 좌표).
+		     스크롤하면 사라지는 position:absolute 메뉴(mh_justice 의 '스크롤 시 숨김')도
+		     rect.bottom + scrollY(문서 좌표)로 재서 반영한다. fixed 메뉴는 높이(rect.height)로 재고,
+		     스크롤 중 hidden(display:none)이 되어도 마지막 값을 유지해 본문이 튀지 않게 한다. */
+		function measureTopBars() {
+			var y = window.pageYOffset || window.scrollY || 0;
+			var fixedBottom = 0, measured = 0;
 			for (var i = 0; i < bars.length; i++) {
-				var el = bars[i];
-				var cs;
+				var el = bars[i], cs;
 				try { cs = window.getComputedStyle(el); } catch (e) { continue; }
-				if (!cs || cs.position !== 'fixed' || cs.display === 'none' || cs.visibility === 'hidden') continue;
+				if (!cs || cs.display === 'none' || cs.visibility === 'hidden') continue;
 				var r = el.getBoundingClientRect();
 				if (r.height <= 0 || r.width <= 0) continue;
-				if (r.top > 1 || r.bottom <= 0) continue;
-				if (r.bottom > window.innerHeight * 0.5) continue;
-				bottom = Math.max(bottom, r.bottom);
+				if (cs.position === 'fixed') {
+					if (r.top <= 1 && r.bottom > 0 && r.bottom <= window.innerHeight * 0.5) {
+						fixedBottom = Math.max(fixedBottom, r.bottom);
+						measured = Math.max(measured, r.height);
+					}
+				} else if (cs.position === 'absolute') {
+					var docTop = r.top + y, docBottom = r.bottom + y;
+					if (docTop <= 1 && docBottom > 0 && docBottom <= window.innerHeight * 0.75) {
+						measured = Math.max(measured, docBottom);
+					}
+				}
 			}
-			return Math.round(bottom);
+			if (measured > 0) reserveDoc = measured;
+			else if (y <= 1) reserveDoc = 0;
+			return { fixedBottom: Math.round(fixedBottom), reserve: Math.round(reserveDoc) };
 		}
 
 		function apply() {
 			raf = 0;
-			var bottom = fixedHeaderBottom();
-			root.style.setProperty('--vrs-top-h', bottom + 'px');
-			/* 첫 위치가 헤더 아래로 내려와 있지 않으면 그만큼 내린다(과하게 밀지 않도록 240px 한도) */
+			var y = window.pageYOffset || window.scrollY || 0;
+			var top = measureTopBars();
+			root.style.setProperty('--vrs-top-h', top.fixedBottom + 'px');
+			/* 상자 윗쪽은 레이아웃 메뉴 하단 + HEAD_GAP 에 오게 한다. v0.2.20 은 헤더 하단에 딱 붙여 0px 여백이었고,
+			   그래서 둥근 모서리가 보이더라도 헤더에 잘려 붙은 것처럼 보였다(v0.2.21).
+			   Visual 영역이 있을 때의 content_area 윗 여백(10px)과 같은 값. */
+			var target = top.reserve > 0 ? top.reserve + HEAD_GAP : 0;
+			/* 상자: 레이아웃이 준 margin-top 을 기준으로, 상자 윗쪽이 target 아래로 오도록 채운다.
+			   margin 이 부모와 겹쳐 사라지는 레이아웃을 위해 실제 위치를 보며 몇 번 더 보정한다. */
+			box.style.marginTop = boxBaseMt;
 			app.style.marginTop = '';
-			var appTop = app.getBoundingClientRect().top + (window.pageYOffset || window.scrollY || 0);
-			var gap = Math.ceil(bottom - appTop);
-			if (gap > 0 && gap < 240) app.style.marginTop = gap + 'px';
+			var base = parseFloat(window.getComputedStyle(box).marginTop) || 0;
+			for (var i = 0; i < 6; i++) {
+				var need = target - (box.getBoundingClientRect().top + y);
+				if (need < 0.5 || need >= 240) break;
+				base += Math.ceil(need);
+				box.style.marginTop = base + 'px';
+			}
+			/* 상자 보정으로 부족하면(다른 레이아웃 등) 바 컨테이너에 남은 만큼만 더한다.
+			   상자가 곧 #vrs-app 이면 위 보정이 이미 처리했으므로 건드리지 않는다. */
+			if (box !== app) {
+				var gap = target - (app.getBoundingClientRect().top + y);
+				if (gap >= 0.5 && gap < 240) app.style.marginTop = Math.ceil(gap) + 'px';
+			}
 		}
 
 		function schedule() {
@@ -1793,10 +2547,25 @@
 		apply();
 		window.addEventListener('resize', schedule);
 		window.addEventListener('load', schedule);
+		/* 스크롤로 헤더 클래스(scrolled 등)나 높이가 바뀌는 경우까지 확실히 다시 잡는다 */
+		window.addEventListener('scroll', schedule, { passive: true });
+		/* 웹폰트·이미지·늦은 레이아웃으로 높이가 바뀌는 경우: 옵저버를 못 쓰는 환경에서도 다시 잡도록 */
+		[60, 250, 700, 1500, 3000].forEach(function (ms) { window.setTimeout(schedule, ms); });
+		/* 웹폰트가 늦게 붙어 헤더 높이가 바뀌는 경우를 놓치지 않는다 */
+		if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+			try { document.fonts.ready.then(schedule); } catch (e) {}
+		}
 		if (window.ResizeObserver) {
 			try {
 				var ro = new ResizeObserver(schedule);
 				bars.forEach(function (el) { ro.observe(el); });
+			} catch (e) {}
+		}
+		/* 스크롤 시 헤더에 클래스(scrolled 등)가 붙어 높이·배경이 바뀌는 경우 */
+		if (window.MutationObserver) {
+			try {
+				var mo = new MutationObserver(schedule);
+				bars.forEach(function (el) { mo.observe(el, { attributes: true, attributeFilter: ['class', 'style'] }); });
 			} catch (e) {}
 		}
 	}
@@ -1811,7 +2580,7 @@
 	function initReaderColors() {
 		var btn = document.getElementById('vrs-color');
 		var panel = document.getElementById('vrs-color-panel');
-		if (!btn || !panel) return;
+		if (!panel) return;
 
 		var root = document.documentElement;
 		var KEY = 'vrs:colors';
@@ -2004,7 +2773,7 @@
 
 		function setOpen(on) {
 			panel.hidden = !on;
-			btn.setAttribute('aria-expanded', on ? 'true' : 'false');
+			if (btn) btn.setAttribute('aria-expanded', on ? 'true' : 'false');
 			if (on) { clearMsg(); apply(); }
 		}
 
@@ -2012,8 +2781,9 @@
 		bindHex(bgHex, 'bg');
 		bindHex(inkHex, 'ink');
 
-		btn.addEventListener('click', function () { setOpen(panel.hidden); });
-		if (closeBtn) closeBtn.addEventListener('click', function () { setOpen(false); btn.focus(); });
+		/* v0.3.2: 글 화면에서는 상단 바 색 버튼을 읽기 도구 패널의 [색] 탭으로 옮겼다(js/extras.js). btn 은 목록 화면·도구 끔 상태에만 있다 */
+		if (btn) btn.addEventListener('click', function () { setOpen(panel.hidden); });
+		if (closeBtn) closeBtn.addEventListener('click', function () { setOpen(false); if (btn) btn.focus(); });
 		if (resetBtn) resetBtn.addEventListener('click', function () {
 			state.bg = '';
 			state.ink = '';
@@ -2040,19 +2810,190 @@
 		document.addEventListener('click', function (e) {
 			if (panel.hidden) return;
 			var t = e.target;
-			if (panel.contains(t) || btn.contains(t)) return;
+			if (panel.contains(t) || (btn && btn.contains(t))) return;
+			if (t && t.closest && (t.closest('#vrs-xp') || t.closest('#vrs-x-tg'))) return;	/* 읽기 도구 패널 안 탭 전환과 [도구] 버튼으로 열 때는 닫지 않는다 */
 			setOpen(false);
 		});
 		document.addEventListener('keydown', function (e) {
 			if ((e.key === 'Escape' || e.key === 'Esc' || e.keyCode === 27) && !panel.hidden) {
 				setOpen(false);
-				btn.focus();
+				if (btn) btn.focus();
 			}
 		});
 		/* 라이트/다크 토글·레이아웃 rx:scheme 변경: 한쪽만 지정한 색의 반대쪽(테마 색)을 다시 계산 */
 		document.addEventListener('vrs:scheme', function () { apply(); });
 
+		/* v0.3.2: 읽기 도구 패널의 [색] 탭(js/extras.js)도 같은 패널을 연다 */
+		window.vrsColors = {
+			open: function () { setOpen(true); },
+			close: function () { setOpen(false); },
+			toggle: function () { setOpen(panel.hidden); },
+			isOpen: function () { return !panel.hidden; }
+		};
+
 		apply();
+	}
+
+	/* ------------------------------------------------------------------
+	   글 메뉴 동작 (v0.3.2) — 상단 메뉴바·우측 보조 내비의 공통 버튼
+	     · data-vrs-jump="top|bottom" : 맨 위·맨 아래로
+	     · data-vrs-print             : 인쇄
+	     · data-vrs-copy-url="주소"   : 글 주소 복사(클립보드, 실패 시 임시 입력칸)
+	   ------------------------------------------------------------------ */
+	function copyText(text) {
+		if (navigator.clipboard && window.isSecureContext !== false) {
+			return navigator.clipboard.writeText(text);
+		}
+		return new Promise(function (resolve, reject) {
+			try {
+				var ta = document.createElement('textarea');
+				ta.value = text;
+				ta.setAttribute('readonly', '');
+				ta.style.position = 'fixed';
+				ta.style.top = '-1000px';
+				ta.style.opacity = '0';
+				document.body.appendChild(ta);
+				ta.select();
+				ta.setSelectionRange(0, ta.value.length);
+				var ok = document.execCommand('copy');
+				document.body.removeChild(ta);
+				if (ok) resolve(); else reject(new Error('copy failed'));
+			} catch (e) { reject(e); }
+		});
+	}
+
+	/* v0.3.3: 게시물관리(dispDocumentManageDocument)는 스케치북처럼 별도 팝업 창으로 연다.
+	   클릭(사용자 제스처) 안에서 window.open 을 부르고, 팝업이 차단돼 null 이면 링크의 target=_blank(새 탭)로 넘긴다.
+	   v0.3.3: 세로는 화면의 사용 가능한 높이(availHeight)에 맞춰 최대 1400px까지 키우고(이전 800px 상한 제거),
+	   가로·세로 모두 screen.availLeft/availTop 기준으로 가운데 정렬해 창이 화면 밖으로 나가지 않게 한다. */
+	function openManagePopup(href) {
+		try {
+			var sc = window.screen || {};
+			var sw = (sc.availWidth || sc.width || 0);
+			var sh = (sc.availHeight || sc.height || 0);
+			var al = (typeof sc.availLeft === 'number' && isFinite(sc.availLeft)) ? sc.availLeft : 0;
+			var at = (typeof sc.availTop === 'number' && isFinite(sc.availTop)) ? sc.availTop : 0;
+			var w = Math.min(1100, Math.max(360, sw ? sw - 40 : 1100));
+			var h = Math.min(1400, Math.max(520, sh ? sh - 40 : 1000));
+			if (sh && h > sh) h = Math.max(320, sh);	/* 작은 화면에서도 세로가 화면을 넘지 않게 */
+			var l = Math.round(al + Math.max(0, (sw - w) / 2));
+			var t = Math.round(at + Math.max(0, (sh - h) / 2));
+			if (sw && w > sw) l = Math.round(al);
+			if (sh && t + h > at + sh) t = Math.max(at, at + sh - h);	/* 아래로도 위로도 벗어나지 않게 */
+			if (t < at) t = at;
+			var win = window.open(href, 'manageDocument', 'width=' + w + ',height=' + h + ',left=' + l + ',top=' + t + ',scrollbars=yes,resizable=yes');
+			if (!win) return false;
+			try { win.focus(); } catch (err) {}
+			return true;
+		} catch (e) { return false; }
+	}
+	function initDocMenus() {
+		app.addEventListener('click', function (e) {
+			var t = e.target;
+			if (!t || !t.closest) return;
+			var mp = t.closest('[data-vrs-manage-pop]');
+			if (mp && app.contains(mp)) {
+				if (openManagePopup(mp.href)) { e.preventDefault(); }
+				return;	/* 팝업 차단이면 target=_blank 로 새 탭에서 열린다 */
+			}
+			var jump = t.closest('[data-vrs-jump]');
+			if (jump && app.contains(jump)) {
+				e.preventDefault();
+				var to = jump.getAttribute('data-vrs-jump') === 'bottom'
+					? Math.max(0, (document.documentElement.scrollHeight || document.body.scrollHeight) - window.innerHeight)
+					: 0;
+				window.scrollTo({ top: to, behavior: 'smooth' });
+				return;
+			}
+			var pr = t.closest('[data-vrs-print]');
+			if (pr && app.contains(pr)) {
+				e.preventDefault();
+				try { window.print(); } catch (err) {}
+				return;
+			}
+			/* 카카오톡 공유(v0.3.2): 스킨 설정 kakao_key 가 있으면 Kakao.Link.sendScrap 으로 공유 창을 연다.
+			   SDK 가 막혔거나 키가 없으면 링크의 기본 동작(카카오스토리 공유)으로 넘긴다. */
+			var ka = t.closest('[data-vrs-kakao]');
+			if (ka && app.contains(ka)) {
+				if (typeof window.vrsKakaoShare === 'function') {
+					try {
+						if (window.vrsKakaoShare()) { e.preventDefault(); return; }
+					} catch (errK) {}
+				}
+				lastPageToast('카카오 SDK를 불러오지 못해 카카오스토리 공유로 대신 엽니다.');
+				return;
+			}
+			var cp = t.closest('[data-vrs-copy-url]');
+			if (cp && app.contains(cp)) {
+				e.preventDefault();
+				var url = cp.getAttribute('data-vrs-copy-url') || window.location.href;
+				copyText(url).then(function () {
+					lastPageToast('글 주소를 복사했습니다.');
+				}).catch(function () {
+					lastPageToast('주소를 복사하지 못했습니다. 주소 창에서 복사해 주세요.');
+				});
+			}
+		});
+	}
+
+	/* ------------------------------------------------------------------
+	   좋아요(글 추천) v0.3.2 — document.procDocumentVoteUp
+	     · 게시판이 추천을 허용할 때만 버튼이 그려진다(_read.html cond="$vrs_vote_show").
+	     · 로그인했거나 게시판이 비회원 추천을 허용하면 바로 추천하고 수를 갱신한다.
+	     · 비회원 추천이 허용되지 않았거나 서버가 로그인을 요구하면 로그인으로 안내한다.
+	   ------------------------------------------------------------------ */
+	function initVote() {
+		var btn = document.getElementById('vrs-like');
+		if (!btn) return;
+		var numEl = btn.querySelector('.vrs-like-n');
+		var srl = btn.getAttribute('data-srl') || '';
+		var logged = btn.getAttribute('data-logged') === 'true';
+		var allowGuest = btn.getAttribute('data-nonmember') === 'true';
+		var loginUrl = btn.getAttribute('data-login-url') || '';
+		var busy = false;
+		function setOn(on) {
+			btn.classList.toggle('is-on', !!on);
+			btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+		}
+		function askLogin() {
+			if (loginUrl && window.confirm('로그인 후 좋아요를 누를 수 있습니다. 로그인하시겠습니까?')) {
+				window.location.href = loginUrl;
+			}
+		}
+		btn.addEventListener('click', function () {
+			if (busy) return;
+			if (btn.classList.contains('is-on')) {
+				lastPageToast('이미 좋아요를 누른 글입니다.');
+				return;
+			}
+			if (!logged && !allowGuest) { askLogin(); return; }
+			busy = true;
+			btn.disabled = true;
+			function done() { busy = false; btn.disabled = false; }
+			if (window.Rhymix && window.Rhymix.ajax) {
+				window.Rhymix.ajax('document.procDocumentVoteUp', { target_srl: srl, mid: cfg.mid }, function (res) {
+					done();
+					var c = res ? parseInt(res.voted_count, 10) : NaN;
+					if (numEl) {
+						var cur = parseInt(numEl.textContent, 10) || 0;
+						numEl.textContent = String(isNaN(c) ? cur + 1 : c);
+					}
+					setOn(true);
+					lastPageToast('좋아요를 눌렀습니다.');
+				}, function (err) {
+					done();
+					if (!logged) { askLogin(); return; }
+					var msg = (err && (err.message || err.error)) ? String(err.message || err.error) : '';
+					lastPageToast(msg && msg !== 'success' ? msg : '좋아요를 누르지 못했습니다.');
+				});
+			} else if (window.doCallModuleAction) {
+				done();
+				window.doCallModuleAction('document', 'procDocumentVoteUp', srl);
+			} else {
+				done();
+				lastPageToast('좋아요를 누르지 못했습니다.');
+			}
+		});
 	}
 
 	/* ------------------------------------------------------------------
@@ -2064,6 +3005,7 @@
 		initTopBarOffset();
 		initPwa();
 		initListStyle();
+		initCardSummary();
 		initListProgress();
 		initRecentRecord();
 		initRecentPopup();
@@ -2072,6 +3014,8 @@
 		initRelease();
 		initHoldForm();
 		initHoldApply();
+		initDocMenus();
+		initVote();
 	}
 
 	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

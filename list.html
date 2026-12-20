@@ -1,4 +1,33 @@
-{@ $vrs_list_screen = true; /* 상단 바의 색 버튼·패널을 목록에서도 보여 준다(_setting.html 의 $vrs_color_ui) */ }
+{@
+	$vrs_list_screen = true; /* 상단 바의 색 버튼·패널을 목록에서도 보여 준다(_setting.html 의 $vrs_color_ui) */
+
+	/* 뷰어로 보기 — 전체 페이지 모드(?vrs_full=1)
+	   글 화면이면 라이믹스 레이아웃을 감싸지 않고(layout=none) 스킨 화면만으로 문서 전체를 채운다.
+	   스케치북 게시판의 '뷰어로 보기'(Context::set('layout','none'))와 같은 방식이다.
+	   목록 화면에서는 적용하지 않는다(파라미터가 붙어 있어도 일반 목록 그대로). */
+	$vrs_fullpage = (isset($oDocument) && is_object($oDocument) && $oDocument->isExists() && (string)Context::get('vrs_full') === '1');
+	if ($vrs_fullpage):
+		Context::set('layout', 'none');
+		Context::set('admin_bar', 'false');
+		Context::addBodyClass('vrs-fullpage');
+		/* 레이아웃 CSS 대신 머리에서 html 클래스를 먼저 붙여 첫 그림부터 전체 화면 기준으로 그린다 */
+		Context::addHtmlHeader('<script>document.documentElement.classList.add("vrs-fullpage");</script>');
+	endif;
+
+	/* 뷰어로 보기(전체 화면) 상태 기억 (v0.2.29) — 글 화면에서만 head 에 스크립트를 넣는다.
+	   vrs_full=1 이면 localStorage 'vrs:full'='1', vrs_full=0 이면 '0' 으로 저장하고,
+	   파라미터가 없으면 저장값이 '1' 일 때 현재 주소에 vrs_full=1 을 붙여 location.replace 로 이동한다.
+	   (자바스크립트 중괄호는 템플릿 블록 구분자와 겹치지 않게 \x7b · \x7d 로 적는다) */
+	$vrs_doc_exists = (isset($oDocument) && is_object($oDocument) && $oDocument->isExists());
+	$vrs_full_arg = Context::get('vrs_full');
+	if ($vrs_doc_exists && (string)$vrs_full_arg === '1') :
+		Context::addHtmlHeader("<script>try\x7bwindow.localStorage.setItem(\"vrs:full\",\"1\");\x7dcatch(e)\x7b\x7d</script>");
+	elseif ($vrs_doc_exists && (string)$vrs_full_arg === '0') :
+		Context::addHtmlHeader("<script>try\x7bwindow.localStorage.setItem(\"vrs:full\",\"0\");\x7dcatch(e)\x7b\x7d</script>");
+	elseif ($vrs_doc_exists && ($vrs_full_arg === null || $vrs_full_arg === '' || $vrs_full_arg === false)) :
+		Context::addHtmlHeader("<script>(function()\x7btry\x7bvar s=window.localStorage.getItem(\"vrs:full\");if(s!==\"1\")return;var u=new URL(window.location.href);if(u.searchParams.get(\"vrs_full\")!==null)return;u.searchParams.set(\"vrs_full\",\"1\");window.location.replace(u.toString());\x7dcatch(e)\x7b\x7d\x7d)();</script>");
+	endif;
+}
 <include target="_header.html" />
 
 <!--@if($vrs_has_doc)-->
@@ -13,6 +42,37 @@
 			$vrs_sort_cur = ($vrs_sort_param === 'asc' || $vrs_sort_param === 'desc') ? $vrs_sort_param : $vrs_sort_def;
 			$vrs_sort_rev = ($vrs_sort_cur === 'desc');
 			$vrs_sort_next = $vrs_sort_rev ? 'asc' : 'desc';
+			/* 글 번호(v0.3.9): 1장 一화가 1번. 1~6장 분류의 회차 글만 세고 별첨·전개도는 건너뛴다.
+			   비공개(관리자 전용) 회차까지 세야 나중에 배포해도 번호가 밀리지 않는다. */
+			$vrs_ep_no = array();
+			$vrs_ch_cats = array();
+			if (!empty($category_list) && is_array($category_list)):
+				foreach ($category_list as $vrs_cc):
+					if (preg_match('/^[0-9]+장/u', (string)$vrs_cc->title)):
+						$vrs_ch_cats[] = (int)$vrs_cc->category_srl;
+					endif;
+				endforeach;
+			endif;
+			if (count($vrs_ch_cats)):
+				$vrs_ep_args = new stdClass();
+				$vrs_ep_args->module_srl = $vrs_module_srl;
+				$vrs_ep_args->list_count = 500;
+				$vrs_ep_args->page = 1;
+				$vrs_ep_args->page_count = 1;
+				$vrs_ep_args->sort_index = 'list_order';
+				$vrs_ep_args->order_type = 'desc';  /* desc = 오래된 글부터(1장 一화부터) */
+				$vrs_ep_args->statusList = array('PUBLIC', 'PRIVATE', 'SECRET');
+				$vrs_ep_args->isExtraVars = false;
+				$vrs_ep_out = DocumentModel::getDocumentList($vrs_ep_args, false, false);
+				if ($vrs_ep_out->toBool() && is_array($vrs_ep_out->data)):
+					$vrs_ep_seq = 0;
+					foreach ($vrs_ep_out->data as $vrs_ed):
+						if (in_array((int)$vrs_ed->get('category_srl'), $vrs_ch_cats)):
+							$vrs_ep_no[$vrs_ed->document_srl] = ++$vrs_ep_seq;
+						endif;
+					endforeach;
+				endif;
+			endif;
 		}
 		<!--@if($vrs_is_manager && $mi->show_admin_panel == 'Y')-->
 		{@
@@ -28,17 +88,26 @@
 			$vrs_adm_out = DocumentModel::getDocumentList($vrs_adm_args, false, false);
 			$vrs_adm_list = ($vrs_adm_out->toBool() && is_array($vrs_adm_out->data)) ? $vrs_adm_out->data : array();
 		}
-		<section class="vrs-admin" id="vrs-admin" cond="count($vrs_adm_list)">
-			<h2 class="vrs-admin-h">
+		<!-- v0.3.2: 관리자 전용 글 묶음은 <details>로 접었다 펼친다(기본 접힘) -->
+		<details class="vrs-admin" id="vrs-admin" cond="count($vrs_adm_list)">
+			<summary class="vrs-admin-h">
 				<span class="vrs-i"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-lock"></use></svg></span>
-				관리자 전용 글 <b>{count($vrs_adm_list)}</b>
+				<span class="vrs-admin-h-t">관리자 전용 글 <b>{count($vrs_adm_list)}</b></span>
 				<span class="vrs-admin-hint">아직 배포되지 않았습니다. 배포하면 모든 방문자에게 공개됩니다.</span>
-			</h2>
+				<svg class="vrs-admin-chev" width="16" height="16" aria-hidden="true"><use href="#vrs-i-chev"></use></svg>
+			</summary>
 			<ul class="vrs-admin-list">
 				<!--@foreach($vrs_adm_list as $vrs_adoc)-->
 				<li class="vrs-admin-it" data-doc="{$vrs_adoc->document_srl}">
+					<span class="vrs-card-no" cond="isset($vrs_ep_no[$vrs_adoc->document_srl])">{$vrs_ep_no[$vrs_adoc->document_srl]}</span>
 					<a class="vrs-admin-t" href="{getUrl('document_srl', $vrs_adoc->document_srl)}">{$vrs_adoc->getTitle(100)}</a>
-					<span class="vrs-admin-d">{$vrs_adoc->getRegdate('Y.m.d H:i')}</span>
+					<span class="vrs-admin-dt">
+						<span class="vrs-admin-d" title="등록일">{$vrs_adoc->getRegdate('Y.m.d H:i')}</span>
+						<!--@if($vrs_adoc->get('last_update'))-->
+						{@ $vrs_adm_upd = zdate($vrs_adoc->get('last_update'), 'Y.m.d H:i'); }
+						<span class="vrs-admin-u" cond="$vrs_adm_upd" title="마지막 수정일">수정 {$vrs_adm_upd}</span>
+						<!--@end-->
+					</span>
 					<span class="vrs-admin-btns">
 						<a class="vrs-btn vrs-btn-sm" href="{getUrl('', 'mid', $mid, 'act', 'dispBoardWrite', 'document_srl', $vrs_adoc->document_srl)}" title="글 수정">
 							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-pencil"></use></svg><span class="vrs-btn-tx">수정</span>
@@ -46,15 +115,18 @@
 						<button type="button" class="vrs-btn vrs-btn-sm vrs-btn-accent" data-vrs-release="{$vrs_adoc->document_srl}" title="지금 배포하기">
 							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-unlock"></use></svg><span class="vrs-btn-tx">배포</span>
 						</button>
+						<a class="vrs-btn vrs-btn-sm vrs-admin-del" href="{getUrl('', 'mid', $mid, 'act', 'dispBoardDelete', 'document_srl', $vrs_adoc->document_srl)}" title="이 글 삭제">
+							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-trash"></use></svg><span class="vrs-btn-tx">삭제</span>
+						</a>
 					</span>
 				</li>
 				<!--@end-->
 			</ul>
-		</section>
+		</details>
 		<!--@end-->
 
 		<section class="vrs-hero" cond="!$category && !$search_keyword">
-			<h1 class="vrs-hero-t">{$module_info->browser_title}</h1>
+			<!-- v0.3.2: 목록 위 게시판 이름(h1.vrs-hero-t)은 표시하지 않는다(설명·글 수 줄은 유지) -->
 			<!--@if($module_info->description)-->
 			<p class="vrs-hero-d">{$module_info->description}</p>
 			<!--@end-->
@@ -80,6 +152,12 @@
 						</a>
 					</span>
 					<span cond="$vrs_is_manager">
+						<label class="vrs-btn vrs-btn-sm vrs-hero-btn vrs-chk-all" title="글 전체 선택">
+							<input type="checkbox" onclick="XE.checkboxToggleAll({ doClick:true });" aria-label="글 전체 선택" /><span class="vrs-btn-tx">전체 선택</span>
+						</label>
+						<a class="vrs-btn vrs-btn-sm vrs-hero-btn" href="{getUrl('', 'mid', $mid, 'act', 'dispDocumentManageDocument')}" data-vrs-manage-pop="1" target="_blank" rel="noopener" title="게시물관리">
+							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-manage"></use></svg><span class="vrs-btn-tx">게시물관리</span>
+						</a>
 						<a class="vrs-btn vrs-btn-sm vrs-hero-btn" href="{getUrl('', 'mid', $mid, 'act', 'dispBoardAdminBoardInfo')}" title="게시판 설정">
 							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-gear"></use></svg><span class="vrs-btn-tx">설정</span>
 						</a>
@@ -122,16 +200,24 @@
 		</ul>
 
 		<!-- 목록은 카드형 마크업 하나로 그리고, 줄 목록은 html.vrs-ls-line 클래스로 모양만 바꾼다 -->
-		<ul class="vrs-cards" id="vrs-docs" data-list-style="{$mi->view_list_style}">
+		{@ $vrs_sp_model = $vrs_starpoint_on ? getModel('starpoint') : null; }
+		<ul class="vrs-cards<!--@if($vrs_is_manager)--> vrs-mg<!--@end-->" id="vrs-docs" data-list-style="{$mi->view_list_style}">
 			<!--@foreach($document_list as $document)-->
 			<li class="vrs-card" data-doc="{$document->document_srl}">
-				<a class="vrs-card-a" href="{getUrl('document_srl', $document->document_srl)}">
-					<h2 class="vrs-card-t">{$document->getTitle(140)}</h2>
-					<p class="vrs-card-sum" cond="$document->getSummary(140)">{$document->getSummary(140)}</p>
+			<!--@if($vrs_is_manager)-->
+			<label class="vrs-card-chk" title="게시물관리에서 선택"><input type="checkbox" name="cart" value="{$document->document_srl}" onclick="doAddDocumentCart(this)"<!--@if($document->isCarted())--> checked="checked"<!--@end--> aria-label="이 글 선택" /></label>
+			<!--@end-->
+				<a class="vrs-card-a" href="{getUrl('document_srl', $document->document_srl, 'vrs_full', (string)Context::get('vrs_full') === '1' ? '1' : '')}">
+					<h2 class="vrs-card-t"><span class="vrs-card-no" cond="isset($vrs_ep_no[$document->document_srl])">{$vrs_ep_no[$document->document_srl]}</span>{$document->getTitle(140)}</h2>
+					<p class="vrs-card-sum" cond="$document->getSummary(480)">{$document->getSummary(480)}</p>
 					<p class="vrs-card-m">
 						<span class="vrs-card-d"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-clock"></use></svg>{$document->getRegdate('Y.m.d')}</span>
 						<span class="vrs-card-v" cond="$document->get('readed_count')"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-eye"></use></svg>{number_format($document->get('readed_count'))}</span>
 						<span class="vrs-card-c" cond="$document->getCommentCount()"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-comment"></use></svg>{$document->getCommentCount()}</span>
+						<!--@if($vrs_starpoint_on && $vrs_sp_model && method_exists($vrs_sp_model, 'getDocumentRatedTotalPoint'))-->
+						{@ $vrs_sp_t = $vrs_sp_model->getDocumentRatedTotalPoint($document->document_srl); }
+						<span class="vrs-card-sp" cond="$vrs_sp_t && $vrs_sp_t->avg > 0" title="평균 평점 {number_format($vrs_sp_t->avg, 1)}점 · {$vrs_sp_t->count_members}명"><em aria-hidden="true">★</em>{number_format($vrs_sp_t->avg, 1)}<span cond="$vrs_sp_t->count_members"> ({$vrs_sp_t->count_members})</span></span>
+						<!--@end-->
 					</p>
 					<p class="vrs-pg" data-pg="{$document->document_srl}" hidden>
 						<i></i><em></em>

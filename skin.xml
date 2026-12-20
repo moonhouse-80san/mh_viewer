@@ -4,8 +4,8 @@
 	<title xml:lang="en">MH Viewer (Viewer-only)</title>
 	<description xml:lang="ko">글을 누르면 곧바로 뷰어로 열리는 읽기 전용 게시판 스킨. 회원별 이어 읽기 기억, 관리자 전용(비공개) 글과 배포, 라이믹스 다크모드 연동, 16px 인라인 SVG 아이콘.</description>
 	<description xml:lang="en">A reading board skin that opens every article straight in viewer mode. Per-member resume reading, admin-only (private) posts with release, Rhymix dark mode support, 16px inline SVG icons.</description>
-	<version>1.0</version>
-	<date>2026-12-18</date>
+	<version>1.0.0</version>
+	<date>2026-12-21</date>
 	<author email_address="80san@moonhouse.co.kr" link="https://moonhouse.co.kr/">
 		<name xml:lang="ko">80san</name>
 		<name xml:lang="en">80san</name>
@@ -22,13 +22,13 @@
 				<title xml:lang="en">Default reading mode</title>
 				<description xml:lang="ko">방문자가 한 번 고르면 그 선택이 우선합니다.</description>
 				<description xml:lang="en">A reader's own choice overrides this setting.</description>
-				<options value="book">
-					<title xml:lang="ko">책 넘김 (기본)</title>
-					<title xml:lang="en">Book pages (default)</title>
-				</options>
 				<options value="scroll">
-					<title xml:lang="ko">스크롤</title>
-					<title xml:lang="en">Scroll</title>
+					<title xml:lang="ko">스크롤 (기본)</title>
+					<title xml:lang="en">Scroll (default)</title>
+				</options>
+				<options value="book">
+					<title xml:lang="ko">책 넘김</title>
+					<title xml:lang="en">Book pages</title>
 				</options>
 			</var>
 
@@ -52,13 +52,13 @@
 				<title xml:lang="en">Wheel page turn by default</title>
 				<description xml:lang="ko">책 넘김 모드에서 마우스 휠로 쪽을 넘길지 정합니다. 방문자가 뷰어에서 바꾼 선택이 우선입니다.</description>
 				<description xml:lang="en">Whether the mouse wheel turns pages in book mode. A reader's own choice in the viewer overrides this setting.</description>
-				<options value="N">
-					<title xml:lang="ko">꺼짐 (기본)</title>
-					<title xml:lang="en">Off (default)</title>
-				</options>
 				<options value="Y">
-					<title xml:lang="ko">켜짐</title>
-					<title xml:lang="en">On</title>
+					<title xml:lang="ko">켜짐 (기본)</title>
+					<title xml:lang="en">On (default)</title>
+				</options>
+				<options value="N">
+					<title xml:lang="ko">꺼짐</title>
+					<title xml:lang="en">Off</title>
 				</options>
 			</var>
 
@@ -210,6 +210,41 @@
 		</group>
 
 		<group>
+			<title xml:lang="ko">읽기 도구</title>
+			<title xml:lang="en">Reading tools</title>
+
+			<var name="x_tools" type="radio">
+				<title xml:lang="ko">읽기 도구 패널</title>
+				<title xml:lang="en">Reading tools panel</title>
+				<description xml:lang="ko">글 화면 상단 바에 [도구] 버튼을 표시합니다. 본문 검색, 북마크(회원은 기기 간 동기화), 글꼴·줄 간격, 읽어주기(음성), 끝까지 읽으면 다음 글로 이동, 오프라인 저장을 한곳에서 씁니다.</description>
+				<description xml:lang="en">Show a Tools button in the article header: in-text search, bookmarks (synced for members), font and line spacing, read-aloud, auto-advance to the next article and offline saving.</description>
+				<options value="Y">
+					<title xml:lang="ko">사용 (기본)</title>
+					<title xml:lang="en">Enabled (default)</title>
+				</options>
+				<options value="N">
+					<title xml:lang="ko">사용 안 함</title>
+					<title xml:lang="en">Disabled</title>
+				</options>
+			</var>
+
+			<var name="x_offline" type="radio">
+				<title xml:lang="ko">오프라인 저장</title>
+				<title xml:lang="en">Offline saving</title>
+				<description xml:lang="ko">도구 패널에서 글을 이 기기에 저장해 두고 인터넷 없이 다시 읽게 합니다(웹앱 바로가기 사용 중일 때만 동작). 공용 기기에서는 로그인 상태의 글이 남을 수 있으니 끄는 편이 안전합니다.</description>
+				<description xml:lang="en">Let readers save articles on this device and re-read them offline (works only while the web app shortcut is enabled).</description>
+				<options value="Y">
+					<title xml:lang="ko">허용 (기본)</title>
+					<title xml:lang="en">Allow (default)</title>
+				</options>
+				<options value="N">
+					<title xml:lang="ko">허용 안 함</title>
+					<title xml:lang="en">Disallow</title>
+				</options>
+			</var>
+		</group>
+
+		<group>
 			<title xml:lang="ko">웹앱(PWA) 바로가기</title>
 			<title xml:lang="en">Web app (PWA) shortcut</title>
 
@@ -226,6 +261,194 @@
 					<title xml:lang="ko">표시 안 함</title>
 					<title xml:lang="en">Hide</title>
 				</options>
+			</var>
+		</group>
+		<group>
+			<title xml:lang="ko">자동 스크롤</title>
+			<title xml:lang="en">Auto Scroll</title>
+
+			<var name="autoscroll_use" type="radio">
+				<title xml:lang="ko">자동 스크롤</title>
+				<title xml:lang="en">Auto scroll</title>
+				<description xml:lang="ko">글 화면을 '스크롤' 읽기 모드로 볼 때 화면 오른쪽에 자동 스크롤 퀵메뉴를 띄웁니다. '책 넘김' 모드나 목록 화면에서는 나타나지 않습니다.</description>
+				<description xml:lang="en">Shows the auto-scroll quick menu on the right in scroll reading mode. Hidden in book mode and on list pages.</description>
+				<options value="Y">
+					<title xml:lang="ko">사용 (기본)</title>
+					<title xml:lang="en">Use (default)</title>
+				</options>
+				<options value="N">
+					<title xml:lang="ko">사용 안 함</title>
+					<title xml:lang="en">Disable</title>
+				</options>
+			</var>
+
+			<var name="autoscroll_speed" type="text">
+				<title xml:lang="ko">┖ 스크롤 속도</title>
+				<title xml:lang="en">┖ Scroll speed</title>
+				<description xml:lang="ko">처음 속도입니다(0.2 ~ 2.0, 기본 0.9). 방문자가 원형 다이얼로 바꾸면 그 값이 우선하며 브라우저에 기억됩니다.</description>
+				<description xml:lang="en">Initial speed (0.2–2.0, default 0.9). A reader's change on the dial overrides it and is remembered in the browser.</description>
+			</var>
+
+			<var name="autoscroll_target" type="radio">
+				<title xml:lang="ko">┖ 멈출 곳</title>
+				<title xml:lang="en">┖ Stop point</title>
+				<description xml:lang="ko">자동 스크롤이 멈추는 자리입니다. '기타'를 고르면 아래 입력칸에 CSS 선택자를 직접 적습니다.</description>
+				<description xml:lang="en">Where auto scrolling stops. Choose "Other" to enter a CSS selector below.</description>
+				<options value=".vrs-article-ft">
+					<title xml:lang="ko">본문 끝까지 (본문 아래 태그·첨부·목록 줄 위) — 기본</title>
+					<title xml:lang="en">To end of content (article footer) — default</title>
+				</options>
+				<options value=".vrs-docnav">
+					<title xml:lang="ko">이전·다음 글 위로</title>
+					<title xml:lang="en">Above previous/next links</title>
+				</options>
+				<options value=".fbFooter">
+					<title xml:lang="ko">화면 끝까지 (맨 아래 목록 버튼)</title>
+					<title xml:lang="en">To bottom of page (footer list button)</title>
+				</options>
+				<options value="custom">
+					<title xml:lang="ko">기타 (직접 입력)</title>
+					<title xml:lang="en">Other (custom)</title>
+				</options>
+			</var>
+
+			<var name="autoscroll_target_custom" type="text">
+				<title xml:lang="ko">　┖ 기타 선택자 직접 입력</title>
+				<title xml:lang="en">　┖ Custom selector</title>
+				<description xml:lang="ko">위에서 '기타'를 골랐을 때만 쓰는 CSS 선택자입니다. 쉼표(,)로 여러 개를 적으면 화면에 있는 첫 번째 것을 씁니다. (예: .vrs-comments, #vrs-docnav)</description>
+				<description xml:lang="en">Used only with "Other". Comma-separated selectors: the first present on the page is used.</description>
+			</var>
+
+			<var name="autoscroll_gap" type="text">
+				<title xml:lang="ko">┖ 위 여백(px)</title>
+				<title xml:lang="en">┖ Top gap (px)</title>
+				<description xml:lang="ko">멈출 곳이 화면 위에서 떨어질 거리입니다(기본 80). 상단 바에 가리지 않도록 상단 바 아래쪽 + 12px 보다는 작게 잡지 않습니다.</description>
+				<description xml:lang="en">Distance from the top where the stop point settles (default 80). Never less than the sticky top bar bottom + 12px.</description>
+			</var>
+
+			<var name="autoscroll_dial" type="radio">
+				<title xml:lang="ko">┖ 속도 다이얼 표시</title>
+				<title xml:lang="en">┖ Show speed dial</title>
+				<description xml:lang="ko">퀵메뉴에 스크롤 속도를 조절하는 원형 다이얼을 표시합니다.</description>
+				<description xml:lang="en">Show the circular speed dial in the quick menu.</description>
+				<options value="Y">
+					<title xml:lang="ko">표시 (기본)</title>
+					<title xml:lang="en">Show (default)</title>
+				</options>
+				<options value="N">
+					<title xml:lang="ko">숨김</title>
+					<title xml:lang="en">Hide</title>
+				</options>
+			</var>
+
+			<var name="autoscroll_hide_hours" type="select">
+				<title xml:lang="ko">┖ 닫기 후 다시 보일 때까지</title>
+				<title xml:lang="en">┖ Reappear after close</title>
+				<description xml:lang="ko">퀵메뉴의 × 를 누른 뒤 몇 시간 동안 다시 띄우지 않을지 정합니다. '현재 페이지만'은 그 화면에서만 숨고 새로 들어오면 다시 보입니다.</description>
+				<description xml:lang="en">How long the quick menu stays hidden after ×. "Current page only" shows it again on the next visit.</description>
+				<options value="none">
+					<title xml:lang="ko">현재 페이지만</title>
+					<title xml:lang="en">Current page only</title>
+				</options>
+				<options value="1">
+					<title xml:lang="ko">1시간</title>
+					<title xml:lang="en">1 hour</title>
+				</options>
+				<options value="6">
+					<title xml:lang="ko">6시간</title>
+					<title xml:lang="en">6 hours</title>
+				</options>
+				<options value="12">
+					<title xml:lang="ko">12시간</title>
+					<title xml:lang="en">12 hours</title>
+				</options>
+				<options value="24">
+					<title xml:lang="ko">24시간 (기본)</title>
+					<title xml:lang="en">24 hours (default)</title>
+				</options>
+				<options value="48">
+					<title xml:lang="ko">48시간</title>
+					<title xml:lang="en">48 hours</title>
+				</options>
+				<options value="168">
+					<title xml:lang="ko">7일</title>
+					<title xml:lang="en">7 days</title>
+				</options>
+			</var>
+
+			<var name="autoscroll_show_on_pc" type="radio">
+				<title xml:lang="ko">┖ PC 출력</title>
+				<title xml:lang="en">┖ Show on PC</title>
+				<description xml:lang="ko">데스크톱·노트북에서 자동 스크롤 퀵메뉴를 표시합니다.</description>
+				<description xml:lang="en">Show the quick menu on desktop/laptop.</description>
+				<options value="Y">
+					<title xml:lang="ko">출력함 (기본)</title>
+					<title xml:lang="en">Show (default)</title>
+				</options>
+				<options value="N">
+					<title xml:lang="ko">출력 안 함</title>
+					<title xml:lang="en">Hide</title>
+				</options>
+			</var>
+
+			<var name="autoscroll_show_on_mobile" type="radio">
+				<title xml:lang="ko">┖ 모바일 출력</title>
+				<title xml:lang="en">┖ Show on mobile</title>
+				<description xml:lang="ko">휴대폰·태블릿(폭 768px 이하)에서 자동 스크롤 퀵메뉴를 표시합니다. 화면 오른쪽에 퀵메뉴 자리를 비워 두고 글을 그 옆에 그립니다.</description>
+				<description xml:lang="en">Show the quick menu on phones/tablets (≤768px), leaving a gutter so it does not cover the text.</description>
+				<options value="Y">
+					<title xml:lang="ko">출력함 (기본)</title>
+					<title xml:lang="en">Show (default)</title>
+				</options>
+				<options value="N">
+					<title xml:lang="ko">출력 안 함</title>
+					<title xml:lang="en">Hide</title>
+				</options>
+			</var>
+		</group>
+		<group>
+			<title xml:lang="ko">평점</title>
+			<title xml:lang="en">Rating</title>
+
+			<var name="star_point" type="radio">
+				<title xml:lang="ko">게시판 평점(StarPoint) 사용</title>
+				<title xml:lang="en">Use board rating (StarPoint)</title>
+				<description xml:lang="ko">StarPoint(게시글 별점) 모듈이 설치되어 있을 때, 글 화면 본문 아래에 평균 평점과 별점 입력을 표시하고 목록 카드에 평점 요약을 보여 줍니다. 모듈이 없거나 '사용 안 함'이면 아무것도 출력하지 않습니다.</description>
+				<description xml:lang="en">When the StarPoint module is installed, show the average rating and star input below the article and a rating summary on list cards. Nothing is rendered when the module is missing or this is set to off.</description>
+				<options value="N">
+					<title xml:lang="ko">사용 안 함 (기본)</title>
+					<title xml:lang="en">Off (default)</title>
+				</options>
+				<options value="Y">
+					<title xml:lang="ko">사용</title>
+					<title xml:lang="en">On</title>
+				</options>
+			</var>
+
+			<var name="starpoint_skin" type="radio">
+				<title xml:lang="ko">┖ 평점 스킨</title>
+				<title xml:lang="en">┖ Rating skin</title>
+				<description xml:lang="ko">StarPoint 모듈의 스킨 중 글 화면에 쓸 것을 고릅니다.</description>
+				<description xml:lang="en">Which StarPoint skin to use on the article page.</description>
+				<options value="simple">
+					<title xml:lang="ko">Simple (기본)</title>
+					<title xml:lang="en">Simple (default)</title>
+				</options>
+				<options value="default">
+					<title xml:lang="ko">Default</title>
+					<title xml:lang="en">Default</title>
+				</options>
+			</var>
+		</group>
+		<group>
+			<title xml:lang="ko">공유</title>
+			<title xml:lang="en">Share</title>
+
+			<var name="kakao_key" type="text">
+				<title xml:lang="ko">카카오 JavaScript 앱키 (카카오톡 공유)</title>
+				<title xml:lang="en">Kakao JavaScript app key (KakaoTalk share)</title>
+				<description xml:lang="ko">'https://developers.kakao.com/'에서 발급받은 JavaScript 앱키를 넣으면 댓글 위 [카카오] 버튼이 카카오톡 공유 창(Kakao.Link.sendScrap)을 엽니다. 비워 두면 카카오스토리 공유 링크로 대신합니다.</description>
+				<description xml:lang="en">Enter the JavaScript app key from developers.kakao.com so the Kakao button opens the KakaoTalk share dialog (Kakao.Link.sendScrap). Leave empty to fall back to the KakaoStory share link.</description>
 			</var>
 		</group>
 	</extra_vars>
