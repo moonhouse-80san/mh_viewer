@@ -149,7 +149,7 @@
 
 	<!-- 글 상단 메뉴바(v0.3.2 · v1.0.0) — 본문 위. 이전·다음 글, 맨 위·맨 아래, 주소 복사, 인쇄, 쓰기, 목록, 수정, 삭제.
 	     스크롤해서 원래 자리가 상단 바(#vrs-hd) 아래에 닿으면 그때부터 상단 바 아래에 팝업 모양(.is-stuck)으로 붙어 따라 내려온다(js/viewer.js updateStickyMbar).
-	     오른쪽 끝 X(#vrs-mbar-x)는 자동 스크롤 퀵메뉴와 같은 숨김 시간(스킨 설정 autoscroll_hide_hours) 동안 메뉴바를 감춘다. -->
+	     오른쪽 끝 X(#vrs-mbar-x)는 자동 스크롤 퀵메뉴와 같은 숨김 시간(스킨 설정 autoscroll_hide_hours) 동안 스크롤을 따라오는 팝업(.is-stuck)만 감추고, 원래 자리의 메뉴바는 그대로 보인다. -->
 	<nav class="vrs-mbar" id="vrs-mbar" aria-label="글 메뉴">
 		<!--@if($vrs_prev_url)-->
 		<a class="vrs-btn vrs-btn-sm vrs-mb" href="{$vrs_prev_url}" rel="prev" title="이전 글: {escape($vrs_prev->getTitleText(40), false)}" aria-label="이전 글">
@@ -202,8 +202,8 @@
 			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-trash"></use></svg><span class="vrs-btn-tx">삭제</span>
 		</a>
 		<!--@end-->
-		<!-- 글 메뉴 닫기(X) — 자동 스크롤 퀵메뉴(#vrs-as)의 X 와 같은 숨김 규칙(같은 스킨 설정의 숨김 시간 동안, js/viewer.js hideMbar) -->
-		<button type="button" class="vrs-mbar-x" id="vrs-mbar-x" aria-label="글 메뉴 닫기" title="닫기 (설정한 동안 숨김)">×</button>
+		<!-- 팝업 메뉴 닫기(X) — 자동 스크롤 퀵메뉴(#vrs-as)의 X 와 같은 숨김 시간(같은 스킨 설정) 동안 따라오는 팝업(.is-stuck)만 감춘다. 원래 자리의 메뉴바는 그대로이고, 누를 때마다 팝업 숨김/보임이 바뀐다(js/viewer.js toggleMbar) -->
+		<button type="button" class="vrs-mbar-x" id="vrs-mbar-x" aria-label="따라오는 팝업 메뉴 숨기기" title="따라오는 팝업 메뉴 숨기기 (설정한 동안)">×</button>
 	</nav>
 
 	<include target="_read.html" />
@@ -267,7 +267,7 @@
 		</nav>
 	</aside>
 
-	<!-- 우측 보조 내비(v0.3.2 · v1.0.0) — 스크롤이 본문에 들어가 상단 메뉴바가 지나가면 본문 상자의 우측 선에 바짝 붙는다(js/viewer.js syncSnav·positionSnav). 이전·다음 버튼은 마우스를 올리면 글 제목 툴팁(data-tip). 어느 부분이든 마우스·터치로 끌어 옮기고(위치는 vrs:snav_pos 에 기억) 구분선(.vrs-snav-sep)을 두 번 누르면 기본 자리로 돌아간다 -->
+	<!-- 우측 보조 내비(v0.3.2 · v1.0.0) — 스크롤이 본문에 들어가 상단 메뉴바가 지나가면 본문 오른쪽 선(일반 보기는 .content_area, 전체 보기는 글 본문 단)에 바짝 붙는다(js/viewer.js syncSnav·positionSnav). 이전·다음 버튼은 마우스를 올리면 글 제목 툴팁(data-tip). 어느 부분이든 마우스·터치로 끌어 옮기고(위치 vrs:snav_pos 는 본문 오른쪽 선 기준 상대 위치·문서 기준 top 이라 창 크기를 바꿔도 본문 오른쪽 선을 따라감) 구분선(.vrs-snav-sep)을 두 번 누르면 기본 자리로 돌아간다 -->
 	<nav class="vrs-snav" id="vrs-snav" aria-label="글 이동" hidden>
 		<button type="button" class="vrs-snav-b" data-vrs-jump="top" title="맨 위로" aria-label="맨 위로"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-up"></use></svg></button>
 		<button type="button" class="vrs-snav-b" data-vrs-jump="bottom" title="맨 아래로" aria-label="맨 아래로"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-down"></use></svg></button>

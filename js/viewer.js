@@ -873,6 +873,7 @@
 		var resumeDone = false;
 		var snavEl = document.getElementById('vrs-snav');
 		var mbarEl = document.getElementById('vrs-mbar');
+		var mbarXBtn = document.getElementById('vrs-mbar-x');
 		var mode = null;
 		var book = null;
 		var spread = 1;
@@ -925,8 +926,9 @@
 		   sticky top 은 CSS 가 calc(--vrs-top-h + --vrs-hd-h + 8px) 로 계산한다. 여기서는 상단 바(#vrs-hd)의
 		   실측 높이를 --vrs-hd-h 로 넣고, 메뉴바가 상단 바 아래에 붙은 상태(.is-stuck)를 표시한다.
 		   붙기 전 흐름 안 메뉴바의 아래 끝(mbarFlowBottom)은 syncSnav·topSafe 가 기준으로 쓴다.
-		   X(#vrs-mbar-x)는 자동 스크롤 퀵메뉴(#vrs-as)의 X 와 같은 규칙 — 스킨 설정의 숨김 시간(hideHours) 동안
-		   localStorage vrs:mbar_hidden_until 시각까지 숨기고, 0 이하면 이 페이지에서만 숨긴다. */
+		   X(#vrs-mbar-x)는 자동 스크롤 퀵메뉴(#vrs-as)의 X 와 같은 숨김 시간(hideHours) 동안 — localStorage
+		   vrs:mbar_hidden_until 시각까지(0 이하면 이 페이지에서만) — 스크롤을 따라 내려온 팝업(.is-stuck)만
+		   숨긴다(.is-mbar-off). 흐름 안 원래 자리의 메뉴바는 그대로 보이고, X 를 다시 누르면 팝업 숨김이 풀린다. */
 		var MBAR_STICK_GAP = 8;
 		var MBAR_HIDE_KEY = 'vrs:mbar_hidden_until';
 		var mbarSessionHidden = false;
@@ -954,10 +956,17 @@
 		function applyMbarVisibility() {
 			if (!mbarEl) return;
 			var hidden = mbarIsHidden();
-			if (mbarEl.hidden !== hidden) mbarEl.hidden = hidden;
-			if (hidden) mbarEl.classList.remove('is-stuck');
+			/* hidden/display:none 대신 .is-mbar-off — 흐름 안 원래 자리에서는 그대로 보이고,
+			   CSS(.vrs-mbar.is-stuck.is-mbar-off)가 상단 바 아래로 따라온 팝업일 때만 감춘다 */
+			mbarEl.classList.toggle('is-mbar-off', hidden);
+			if (mbarXBtn) {
+				var tx = hidden ? '따라오는 팝업 메뉴 다시 보기' : '따라오는 팝업 메뉴 숨기기 (설정한 동안)';
+				var al = hidden ? '따라오는 팝업 메뉴 다시 보기' : '따라오는 팝업 메뉴 숨기기';
+				if (mbarXBtn.getAttribute('title') !== tx) mbarXBtn.setAttribute('title', tx);
+				if (mbarXBtn.getAttribute('aria-label') !== al) mbarXBtn.setAttribute('aria-label', al);
+			}
 		}
-		/* 메뉴바의 흐름 속 높이 — 숨긴 동안에도 syncSnav·topSafe 기준이 흔들리지 않게 마지막 높이를 기억한다 */
+		/* 메뉴바의 흐름 속 높이 — 항상 흐름 안에 보이는 메뉴바의 높이를 재고, 0 이면 마지막 높이를 쓴다 */
 		function mbarSpaceHeight() {
 			if (mbarEl) {
 				var hh = mbarEl.offsetHeight || 0;
@@ -989,6 +998,19 @@
 			updateStickyMbar();
 			syncSnav();
 		}
+		/* X 를 다시 누르면(흐름 안 원래 자리의 메뉴바에서) 팝업 숨김을 풀고 바로 보이게 한다 */
+		function showMbar() {
+			mbarSessionHidden = false;
+			lsRemove(MBAR_HIDE_KEY);
+			if (mbarReshowTimer) { window.clearTimeout(mbarReshowTimer); mbarReshowTimer = 0; }
+			applyMbarVisibility();
+			updateStickyMbar();
+			syncSnav();
+		}
+		function toggleMbar() {
+			if (mbarIsHidden()) showMbar();
+			else hideMbar();
+		}
 		function mbarFlowBottom() {
 			if (!mbarEl) return 0;
 			/* offsetTop·getBoundingClientRect 는 sticky 로 내려앉은 위치를 포함하므로, sticky 와 무관한
@@ -1012,17 +1034,17 @@
 			var hh = Math.round(hd.getBoundingClientRect().height || 0);
 			if (hh > 0) document.documentElement.style.setProperty('--vrs-hd-h', hh + 'px');
 			if (!mbarEl) return;
-			if (mbarEl.hidden) { mbarEl.classList.remove('is-stuck'); return; }
+			/* X 로 팝업을 숨긴 동안(.is-mbar-off)에도 sticky 계산은 그대로 한다 — 흐름 안 자리로 돌아오면
+			   .is-stuck 이 빠지면서 CSS 가 다시 보여 준다 */
 			var stickTop = hd.getBoundingClientRect().bottom + MBAR_STICK_GAP;
 			var stuck = (window.pageYOffset || 0) > 4 && mbarEl.getBoundingClientRect().top <= stickTop + 0.5;
 			mbarEl.classList.toggle('is-stuck', stuck);
 		}
-		if (mbarEl) {
-			var mbarXBtn = document.getElementById('vrs-mbar-x');
-			if (mbarXBtn) mbarXBtn.addEventListener('click', function (e) {
+		if (mbarEl && mbarXBtn) {
+			mbarXBtn.addEventListener('click', function (e) {
 				e.preventDefault();
 				e.stopPropagation();
-				hideMbar();
+				toggleMbar();
 			});
 		}
 
@@ -1039,13 +1061,16 @@
 
 		/* 우측 보조 내비(v0.3.2 · v1.0.0) — 스크롤이 본문에 들어가 상단 메뉴바가 위로 지나가면 보이고,
 		   글 끝(마지막 화면)에 닿으면 숨긴다. 책 넘김·좁은 화면에서는 숨긴다.
-		   v1.0.0: 화면 오른쪽 여백에 떠 있던 것을 본문 상자(.content_area, 전체 화면은 #vrs-app)의
-		   우측 선에 바짝 붙도록 left 를 계산한다. 화면이 좁으면 화면 안으로, 자동 스크롤 퀵메뉴
-		   (#vrs-as, 고정)가 실제로 떠 있고 이 내비와 세로로 겹치는 자리면 그 왼쪽으로 밀어 넣는다.
+		   본문 오른쪽 선(일반 보기는 .content_area, 전체 보기는 글 본문 단 #vrs-viewer, 없으면 #vrs-app)에
+		   바짝 붙도록 left 를 계산한다. 화면이 좁으면 화면 안으로, 자동 스크롤 퀵메뉴(#vrs-as, 고정)가
+		   실제로 떠 있고 이 내비와 세로로 겹치는 자리면 그 왼쪽으로 밀어 넣는다.
 		   내비 어디를 잡고(버튼·링크 위에서도) 3px 넘게 끌면 화면 안 원하는 곳으로 옮길 수 있고,
-		   놓은 위치는 localStorage vrs:snav_pos {"left":..,"top":..} 에 기억한다. 저장 위치가 있으면
-		   위 자동 계산 대신 그 자리를 쓰고(화면 안으로 clamp, is-flush 해제), 기본 자리 가까이(12px
-		   이내)에 놓거나 구분선(.vrs-snav-sep)을 두 번 누르면 저장을 지워 자동 자리로 돌아간다.
+		   놓은 위치는 localStorage vrs:snav_pos {"rx":..,"ty":..} 에 기억한다 — rx 는 본문 오른쪽 선에서의
+		   가로 오프셋, ty 는 스크롤 문서 기준 top 이라 창 폭을 키우거나 줄여도 본문 글 오른쪽 선을 따라가고
+		   세로는 문서의 같은 자리에 있는다(창 밖으로 나가면 화면 안으로 clamp). 예전 뷰포트 기준
+		   {"left":..,"top":..} 값은 처음 적용할 때 본문 기준으로 한 번 옮겨 저장한다. 저장 위치가 있으면
+		   자동 계산 대신 그 자리를 쓰고(is-flush 해제), 기본 자리 가까이(12px 이내)에 놓거나
+		   구분선(.vrs-snav-sep)을 두 번 누르면 저장을 지워 자동 자리로 돌아간다.
 		   끌고 놓은 뒤의 click 한 번은 캡처 단계에서 막아 버튼(맨 위로·이전/다음 글·목록)이 실행되지
 		   않게 한다. */
 		var SNAV_POS_KEY = 'vrs:snav_pos';
@@ -1056,8 +1081,12 @@
 			if (!raw) return null;
 			try {
 				var o = JSON.parse(raw);
+				if (o && typeof o.rx === 'number' && typeof o.ty === 'number' && isFinite(o.rx) && isFinite(o.ty)) {
+					return { rx: o.rx, ty: o.ty };
+				}
+				/* 예전 뷰포트 기준 값 — 처음 적용할 때 본문 기준으로 한 번 옮긴다 */
 				if (o && typeof o.left === 'number' && typeof o.top === 'number' && isFinite(o.left) && isFinite(o.top)) {
-					return { left: o.left, top: o.top };
+					return { legacyLeft: o.left, legacyTop: o.top };
 				}
 			} catch (e) {}
 			return null;
@@ -1075,12 +1104,19 @@
 			};
 		}
 
-		/* 기본 자리(본문 상자 우측 선에 바짝 붙는 자리, 전체 보기에서는 화면 오른쪽 끝 여백) */
-		function snavDefaultPos() {
-			var box = document.querySelector('.content_area') || document.getElementById('vrs-app');
+		/* 내비 가로 기준 — 본문 오른쪽 선. 일반 보기는 레이아웃 본문 상자(.content_area)의 우측 선,
+		   전체 보기(?vrs_full=1)는 화면 끝이 아니라 글 본문 단(#vrs-viewer)의 우측 선을 쓴다.
+		   창 폭을 바꾸면 이 선이 움직이고, 내비도 그 선을 따라간다. */
+		function snavEdge() {
+			var box = document.querySelector('.content_area') || document.getElementById('vrs-viewer') || document.getElementById('vrs-app');
 			var rect = box ? box.getBoundingClientRect() : null;
+			return rect ? Math.round(rect.right) : (document.documentElement.clientWidth || window.innerWidth || 0);
+		}
+
+		/* 기본 자리(본문 우측 선에 바짝 붙는 자리) */
+		function snavDefaultPos() {
 			var m = snavMetrics();
-			var edge = rect ? Math.round(rect.right) : m.cw;
+			var edge = snavEdge();
 			/* 화면 밖으로 나가지 않을 최대 위치 */
 			var maxLeft = m.cw - m.w - 6;
 			/* 자동 스크롤 퀵메뉴(#vrs-as)가 떠 있고 세로로 겹치면 그 왼쪽으로 비켜 세운다 */
@@ -1098,20 +1134,32 @@
 			return { left: left, top: Math.round(m.ch - SNAV_BOTTOM_OFF - m.h), edge: edge };
 		}
 
-		/* 끌어 놓은 자리(저장 위치)를 화면 안으로 clamp 해서 적용한다 */
-		function applySnavPos(left, top) {
+		/* 끌어 놓은 자리(저장 위치)를 적용한다 — rx 는 본문 오른쪽 선(snavEdge)에서의 가로 오프셋이라
+		   창 폭을 키우거나 줄여도 본문 글 오른쪽 선을 따라가고, ty 는 문서 기준 top 이라 스크롤해도
+		   같은 자리다. 화면 밖으로 나가는 부분은 화면 안으로 clamp 한다. */
+		function applySnavPos(rx, ty) {
 			if (!snavEl) return null;
 			var m = snavMetrics();
 			var maxL = Math.max(0, m.cw - m.w);
 			var maxT = Math.max(0, m.ch - m.h);
-			var l = Math.round(Math.min(Math.max(left, 0), maxL));
-			var t = Math.round(Math.min(Math.max(top, 0), maxT));
+			var l = Math.round(Math.min(Math.max(snavEdge() + rx, 0), maxL));
+			var t = Math.round(Math.min(Math.max(ty - (window.pageYOffset || 0), 0), maxT));
 			snavEl.style.left = l + 'px';
 			snavEl.style.top = t + 'px';
 			snavEl.style.right = 'auto';
 			snavEl.style.bottom = 'auto';
 			snavEl.classList.remove('is-flush');
 			return { left: l, top: t };
+		}
+
+		/* 예전 뷰포트 기준 {"left","top"} 저장값을 본문 기준 {"rx","ty"} 로 한 번 옮겨 저장한다 */
+		function convertLegacySnavPos() {
+			if (!snavPos || typeof snavPos.legacyLeft !== 'number') return;
+			var m = snavMetrics();
+			var l = Math.min(Math.max(snavPos.legacyLeft, 0), Math.max(0, m.cw - m.w));
+			var t = Math.min(Math.max(snavPos.legacyTop, 0), Math.max(0, m.ch - m.h));
+			snavPos = { rx: Math.round(l - snavEdge()), ty: Math.round(t + (window.pageYOffset || 0)) };
+			lsSet(SNAV_POS_KEY, JSON.stringify(snavPos));
 		}
 
 		/* 저장한 위치를 지우고 자동 flush 자리로 되돌린다(기본 자리 근처에 놓거나 구분선을 두 번 누를 때) */
@@ -1130,7 +1178,8 @@
 		function positionSnav() {
 			if (!snavEl) return;
 			if (snavDrag && snavDrag.moved) return;	/* 끄는 동안에는 끌기 좌표가 기준 */
-			if (snavPos) { applySnavPos(snavPos.left, snavPos.top); return; }
+			if (snavPos && typeof snavPos.legacyLeft === 'number') convertLegacySnavPos();
+			if (snavPos) { applySnavPos(snavPos.rx, snavPos.ty); return; }
 			var p = snavDefaultPos();
 			snavEl.style.left = p.left + 'px';
 			snavEl.style.right = 'auto';
@@ -1188,9 +1237,10 @@
 				/* 기본 자리 가까이에 놓았으면 저장을 지우고 원래 자동 flush 자리로 되돌린다 */
 				resetSnavPos();
 			} else {
-				snavPos = { left: left, top: top };
+				/* 놓은 자리를 본문 오른쪽 선 기준 가로 오프셋(rx) + 문서 기준 top(ty)으로 기억한다 */
+				snavPos = { rx: Math.round(left - snavEdge()), ty: Math.round(top + (window.pageYOffset || 0)) };
 				lsSet(SNAV_POS_KEY, JSON.stringify(snavPos));
-				applySnavPos(left, top);
+				applySnavPos(snavPos.rx, snavPos.ty);
 			}
 			/* 끌고 놓은 뒤의 click 한 번은 삼켜 버튼·링크 동작이 실행되지 않게 한다 */
 			snavSuppressClick = true;
@@ -1965,7 +2015,7 @@
 				wheelBtn.addEventListener('click', function () { setWheel(!wheelOn); });
 			}
 
-			/* 글 상단 메뉴바: 숨김 시간이 남아 있으면 시작부터 감추고, 흐름 속 높이는 감추기 전에 재 둔다 */
+			/* 글 상단 메뉴바: 숨김 시간이 남아 있으면 시작부터 따라오는 팝업만 감추고(.is-mbar-off), 흐름 속 높이를 잰다 */
 			mbarSpaceHeight();
 			applyMbarVisibility();
 			scheduleMbarReshow();

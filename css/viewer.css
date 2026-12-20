@@ -1610,8 +1610,10 @@ html.vrs-ls-line .vrs-card-chk { top: 50%; right: 2px; transform: translateY(-50
 	-webkit-backdrop-filter: blur(10px) saturate(1.15);
 	backdrop-filter: blur(10px) saturate(1.15);
 }
-.vrs-mbar[hidden] { display: none !important; }
-/* 닫기(X) — 자동 스크롤 퀵메뉴(.vrs-as-x)와 어울리는 작은 원형 버튼. 누르면 숨김 시간 동안 메뉴바를 감춘다 */
+/* X로 팝업을 숨긴 동안(.is-mbar-off)에는 상단 바 아래로 따라온 팝업(.is-stuck)만 감춘다.
+   흐름 안 원래 자리에서는 .is-stuck 이 없으므로 평소처럼 보이고, X 를 다시 눌러 숨김을 풀 수 있다. */
+.vrs-mbar.is-stuck.is-mbar-off { visibility: hidden; opacity: 0; pointer-events: none; }
+/* 닫기(X) — 자동 스크롤 퀵메뉴(.vrs-as-x)와 어울리는 작은 원형 버튼. 누르면 숨김 시간 동안 따라오는 팝업만 감추고(다시 누르면 보임) 원래 자리 메뉴바는 그대로 둔다 */
 .vrs .vrs-mbar-x {
 	flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
 	width: 26px; height: 26px; margin: 0 0 0 2px; padding: 0;
@@ -1696,11 +1698,13 @@ html.vrs-ls-line .vrs-card-chk { top: 50%; right: 2px; transform: translateY(-50
 	.vrs .vrs-share-b { height: 32px; padding: 0 10px 0 5px; font-size: 12px; }
 }
 
-/* --- 우측 보조 내비(v1.0.0) — 스크롤이 본문에 들어가 상단 메뉴바가 지나가면 본문 상자(.content_area)의
-       우측 선에 바짝 붙어 내려온다. left 위치는 js/viewer.js positionSnav()가 계산하고, 화면이 좁거나
-       자동 스크롤 퀵메뉴(#vrs-as)가 떠 있으면(html.vrs-as-live) 그 안으로 밀어 넣는다.
-       어느 부분이든 끌어서 화면 안 원하는 곳으로 옮길 수 있고(저장 위치 vrs:snav_pos 가 있으면
-       그 자리에), 끄는 동안은 .is-dragging 으로 grabbing 커서·툴팁/호버 배경 억제를 적용한다. --- */
+/* --- 우측 보조 내비(v1.0.0) — 스크롤이 본문에 들어가 상단 메뉴바가 지나가면 본문 오른쪽 선
+       (일반 보기는 .content_area, 전체 보기는 글 본문 단 #vrs-viewer)에 바짝 붙어 내려온다.
+       left 위치는 js/viewer.js positionSnav()가 계산하고, 화면이 좁거나 자동 스크롤 퀵메뉴(#vrs-as)가
+       떠 있으면(html.vrs-as-live) 그 안으로 밀어 넣는다. 어느 부분이든 끌어서 화면 안 원하는 곳으로
+       옮길 수 있고(저장 위치 vrs:snav_pos 는 본문 오른쪽 선 기준 가로 오프셋 rx + 문서 기준 top ty 라
+       창 크기를 바꿔도 본문 글 오른쪽 선을 따라간다), 끄는 동안은 .is-dragging 으로 grabbing 커서·
+       툴팁/호버 배경 억제를 적용한다. --- */
 .vrs-snav {
 	position: fixed; right: 14px; bottom: 76px; z-index: 45;
 	display: flex; flex-direction: column; align-items: center; gap: 2px;
