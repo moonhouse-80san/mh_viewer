@@ -1698,13 +1698,13 @@ html.vrs-ls-line .vrs-card-chk { top: 50%; right: 2px; transform: translateY(-50
 	.vrs .vrs-share-b { height: 32px; padding: 0 10px 0 5px; font-size: 12px; }
 }
 
-/* --- 우측 보조 내비(v1.0.0) — 스크롤이 본문에 들어가 상단 메뉴바가 지나가면 본문 오른쪽 선
+/* --- 우측 보조 내비(v1.0.0 · v1.0.1) — 스크롤이 본문에 들어가 상단 메뉴바가 지나가면 본문 오른쪽 선
        (일반 보기는 .content_area, 전체 보기는 글 본문 단 #vrs-viewer)에 바짝 붙어 내려온다.
        left 위치는 js/viewer.js positionSnav()가 계산하고, 화면이 좁거나 자동 스크롤 퀵메뉴(#vrs-as)가
-       떠 있으면(html.vrs-as-live) 그 안으로 밀어 넣는다. 어느 부분이든 끌어서 화면 안 원하는 곳으로
-       옮길 수 있고(저장 위치 vrs:snav_pos 는 본문 오른쪽 선 기준 가로 오프셋 rx + 문서 기준 top ty 라
-       창 크기를 바꿔도 본문 글 오른쪽 선을 따라간다), 끄는 동안은 .is-dragging 으로 grabbing 커서·
-       툴팁/호버 배경 억제를 적용한다. --- */
+       떠 있으면(html.vrs-as-live) 겹치는 자리를 그 왼쪽으로 비켜 낸다. 어느 부분이든 끌어서 화면 안 원하는
+       곳으로 옮길 수 있고(저장 위치 vrs:snav_pos 는 본문 오른쪽 선 기준 가로 오프셋 rx + 화면 기준 top 이라
+       창 크기를 바꿔도 본문 글 오른쪽 선을 따라가고 스크롤해도 화면의 같은 자리에 머문다), 끄는 동안은
+       .is-dragging 으로 grabbing 커서·툴팁/호버 배경 억제를 적용한다. --- */
 .vrs-snav {
 	position: fixed; right: 14px; bottom: 76px; z-index: 45;
 	display: flex; flex-direction: column; align-items: center; gap: 2px;

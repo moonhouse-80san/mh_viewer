@@ -1251,14 +1251,19 @@
 		}
 
 		function shiftAs() {
-			/* 넓은 화면에서 자동 스크롤 퀵메뉴가 화면 오른쪽 끝에 있으면 메모판 뒤에 가린다 → 패널 왼쪽으로 비켜 준다 */
+			/* 넓은 화면에서 자동 스크롤 퀵메뉴(.vrs-as)가 메모판 영역과 겹치면 패널 왼쪽으로 비켜 준다.
+			   v1.0.1: 퀵메뉴는 본문 오른쪽 선에 붙어 창 폭에 따라 움직이므로 화면 끝 기준이 아니라
+			   실제 패널 상자와 겹치는지로 판단한다 */
 			var rootEl = document.documentElement;
 			rootEl.classList.remove('vrs-memo-shift-as');
 			if (!open || (window.innerWidth || 0) < 1100) return;
 			var as = document.querySelector('.vrs-as');
-			if (!as) return;
+			if (!as || as.hidden) return;
 			var r = as.getBoundingClientRect();
-			if (r.width > 0 && r.right >= (window.innerWidth || 0) - 40) rootEl.classList.add('vrs-memo-shift-as');
+			var pr = panel ? panel.getBoundingClientRect() : null;
+			if (r.width > 0 && r.height > 0 && pr && pr.width > 0 && r.right > pr.left - 8 && r.left < pr.right + 8) {
+				rootEl.classList.add('vrs-memo-shift-as');
+			}
 		}
 
 		function setOpen(next, remember) {

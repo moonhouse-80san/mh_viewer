@@ -25,7 +25,7 @@
 </script>
 
 <!--@if($vrs_color_ui)-->
-<!-- 색 깜빡임 방지: 글·목록 화면에서 방문자가 고른 배경·글자색(localStorage vrs:colors)을 그리기 전에 html 에 표시한다 -->
+<!-- 색 깜빡임 방지: 글·목록 화면에서 방문자가 고른 배경·글자색(localStorage vrs:colors) 또는 스킨 설정 기본 색(v1.0.2)을 그리기 전에 html 에 표시한다 -->
 <script>
 (function () {
 	try {
@@ -38,9 +38,12 @@
 			if (v.length === 4) v = '#' + v.charAt(1) + v.charAt(1) + v.charAt(2) + v.charAt(2) + v.charAt(3) + v.charAt(3);
 			return v;
 		};
-		var bg = o ? norm(o.bg) : '', ink = o ? norm(o.ink) : '';
-		if (!bg && !ink) return;
+		var dbg = {$vrs_def_bg_json}, dink = {$vrs_def_ink_json};
 		var r = document.documentElement;
+		if (dbg) r.setAttribute('data-vrs-def-bg', dbg);
+		if (dink) r.setAttribute('data-vrs-def-ink', dink);
+		var bg = (o ? norm(o.bg) : '') || dbg, ink = (o ? norm(o.ink) : '') || dink;
+		if (!bg && !ink) return;
 		var dark = r.classList.contains('vrs-dark');
 		r.classList.add('vrs-cc');
 		r.style.setProperty('--vrs-cc-bg', bg || (dark ? '#16151a' : '#fcfaf5'));
@@ -81,6 +84,8 @@
 
 <!--@if($vrs_has_doc && $mi->autoscroll_use == 'Y')-->
 <!-- 자동 스크롤 (스킨 자체 기능): 글 화면의 '스크롤' 읽기 모드에서만 js/autoscroll.js 가 퀵메뉴를 띄운다.
+     v1.0.1: 퀵메뉴는 뷰포트 오른쪽 끝이 아니라 본문 오른쪽 선(일반 보기 .content_area, 전체 보기 #vrs-viewer)에
+     바짝 붙어 창 크기를 바꿔도 본문 오른쪽 선을 따라간다(js/autoscroll.js edgeX·defaultPos).
      설정값은 스킨 설정(skin.xml)의 자동 스크롤 항목, 기본값은 _setting.html 에서 정리한다. -->
 <load target="css/autoscroll.css" />
 <script>

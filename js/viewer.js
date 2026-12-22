@@ -1059,18 +1059,19 @@
 			return topH + hdH + mbarH + (typeof extra === 'number' ? extra : 12);
 		}
 
-		/* 우측 보조 내비(v0.3.2 · v1.0.0) — 스크롤이 본문에 들어가 상단 메뉴바가 위로 지나가면 보이고,
+		/* 우측 보조 내비(v0.3.2 · v1.0.0 · v1.0.1) — 스크롤이 본문에 들어가 상단 메뉴바가 위로 지나가면 보이고,
 		   글 끝(마지막 화면)에 닿으면 숨긴다. 책 넘김·좁은 화면에서는 숨긴다.
 		   본문 오른쪽 선(일반 보기는 .content_area, 전체 보기는 글 본문 단 #vrs-viewer, 없으면 #vrs-app)에
-		   바짝 붙도록 left 를 계산한다. 화면이 좁으면 화면 안으로, 자동 스크롤 퀵메뉴(#vrs-as, 고정)가
-		   실제로 떠 있고 이 내비와 세로로 겹치는 자리면 그 왼쪽으로 밀어 넣는다.
+		   바짝 붙도록 left 를 계산한다. 화면이 좁으면 화면 안으로, 자동 스크롤 퀵메뉴(#vrs-as)가
+		   실제로 떠 있고 이 내비와 겹치는 자리면 그 왼쪽으로 밀어 넣는다.
 		   내비 어디를 잡고(버튼·링크 위에서도) 3px 넘게 끌면 화면 안 원하는 곳으로 옮길 수 있고,
-		   놓은 위치는 localStorage vrs:snav_pos {"rx":..,"ty":..} 에 기억한다 — rx 는 본문 오른쪽 선에서의
-		   가로 오프셋, ty 는 스크롤 문서 기준 top 이라 창 폭을 키우거나 줄여도 본문 글 오른쪽 선을 따라가고
-		   세로는 문서의 같은 자리에 있는다(창 밖으로 나가면 화면 안으로 clamp). 예전 뷰포트 기준
-		   {"left":..,"top":..} 값은 처음 적용할 때 본문 기준으로 한 번 옮겨 저장한다. 저장 위치가 있으면
-		   자동 계산 대신 그 자리를 쓰고(is-flush 해제), 기본 자리 가까이(12px 이내)에 놓거나
-		   구분선(.vrs-snav-sep)을 두 번 누르면 저장을 지워 자동 자리로 돌아간다.
+		   놓은 위치는 localStorage vrs:snav_pos {"rx":..,"top":..} 에 기억한다 — rx 는 본문 오른쪽 선에서의
+		   가로 오프셋, top 은 화면(뷰포트) 기준 top 이라 창 폭을 키우거나 줄여도 본문 글 오른쪽 선을 따라가고
+		   스크롤해도 화면의 같은 자리에 머문다(창 높이가 바뀌어 화면 밖으로 나가면 화면 안으로 clamp).
+		   v1.0.0 형식 {"rx","ty"}(문서 기준 top)은 처음 적용할 때 지금 스크롤 위치 기준 top = ty − scrollY 로
+		   한 번 옮겨 저장하고, 화면 밖이면 기본 자리로 되돌린다. 더 예전 뷰포트 기준 {"left","top"} 값은
+		   rx 만 본문 선 기준으로 바꿔 저장한다. 저장 위치가 있으면 자동 계산 대신 그 자리를 쓰고(is-flush 해제),
+		   기본 자리 가까이(12px 이내)에 놓거나 구분선(.vrs-snav-sep)을 두 번 누르면 저장을 지워 자동 자리로 돌아간다.
 		   끌고 놓은 뒤의 click 한 번은 캡처 단계에서 막아 버튼(맨 위로·이전/다음 글·목록)이 실행되지
 		   않게 한다. */
 		var SNAV_POS_KEY = 'vrs:snav_pos';
@@ -1081,10 +1082,15 @@
 			if (!raw) return null;
 			try {
 				var o = JSON.parse(raw);
-				if (o && typeof o.rx === 'number' && typeof o.ty === 'number' && isFinite(o.rx) && isFinite(o.ty)) {
-					return { rx: o.rx, ty: o.ty };
+				/* v1.0.1: {"rx","top"} — rx 는 본문 오른쪽 선 기준 가로 오프셋, top 은 화면(뷰포트) 기준 top */
+				if (o && typeof o.rx === 'number' && typeof o.top === 'number' && isFinite(o.rx) && isFinite(o.top)) {
+					return { rx: o.rx, top: o.top };
 				}
-				/* 예전 뷰포트 기준 값 — 처음 적용할 때 본문 기준으로 한 번 옮긴다 */
+				/* v1.0.0: {"rx","ty"} — ty 는 문서 기준 top 이라 처음 적용할 때 화면 기준 top 으로 한 번 옮긴다 */
+				if (o && typeof o.rx === 'number' && typeof o.ty === 'number' && isFinite(o.rx) && isFinite(o.ty)) {
+					return { rx: o.rx, legacyTy: o.ty };
+				}
+				/* 더 예전 뷰포트 기준 값 — 처음 적용할 때 본문 선 기준으로 한 번 옮긴다 */
 				if (o && typeof o.left === 'number' && typeof o.top === 'number' && isFinite(o.left) && isFinite(o.top)) {
 					return { legacyLeft: o.left, legacyTop: o.top };
 				}
@@ -1113,37 +1119,44 @@
 			return rect ? Math.round(rect.right) : (document.documentElement.clientWidth || window.innerWidth || 0);
 		}
 
+		/* 자동 스크롤 퀵메뉴(#vrs-as)가 떠 있고 그 상자와 세로·가로로 겹치면 왼쪽으로 비켜 세운다(버튼이 가리지 않게).
+		   겹치지 않으면 놓은 가로 위치를 그대로 둔다. */
+		function snavAvoidAs(l, t, w, h) {
+			var asEl = document.getElementById('vrs-as');
+			if (!asEl || asEl.hidden || !document.documentElement.classList.contains('vrs-as-live')) return l;
+			var ar = asEl.getBoundingClientRect();
+			if (!(ar.width > 0 && ar.height > 0)) return l;
+			if ((t + h) <= ar.top - 8 || t >= ar.bottom + 8) return l;
+			if ((l + w) <= ar.left - 8 || l >= ar.right + 8) return l;
+			return Math.max(0, Math.min(l, Math.round(ar.left) - w - 8));
+		}
+
 		/* 기본 자리(본문 우측 선에 바짝 붙는 자리) */
 		function snavDefaultPos() {
 			var m = snavMetrics();
 			var edge = snavEdge();
 			/* 화면 밖으로 나가지 않을 최대 위치 */
 			var maxLeft = m.cw - m.w - 6;
-			/* 자동 스크롤 퀵메뉴(#vrs-as)가 떠 있고 세로로 겹치면 그 왼쪽으로 비켜 세운다 */
-			var asEl = document.getElementById('vrs-as');
-			if (asEl && document.documentElement.classList.contains('vrs-as-live')) {
-				var ar = asEl.getBoundingClientRect();
-				var navBottom = m.ch - SNAV_BOTTOM_OFF;
-				var navTop = navBottom - m.h;
-				if (ar.width > 0 && ar.height > 0 && navTop < ar.bottom + 8 && navBottom > ar.top - 8) {
-					maxLeft = Math.min(maxLeft, Math.round(ar.left) - m.w - 8);
-				}
-			}
+			var top = Math.round(m.ch - SNAV_BOTTOM_OFF - m.h);
 			var left = Math.min(edge, maxLeft);
 			if (left < 4) left = 4;
-			return { left: left, top: Math.round(m.ch - SNAV_BOTTOM_OFF - m.h), edge: edge };
+			/* 자동 스크롤 퀵메뉴(#vrs-as)가 떠 있고 겹치면 그 왼쪽으로 비켜 세운다 */
+			left = snavAvoidAs(left, Math.max(0, top), m.w, m.h);
+			return { left: left, top: top, edge: edge };
 		}
 
 		/* 끌어 놓은 자리(저장 위치)를 적용한다 — rx 는 본문 오른쪽 선(snavEdge)에서의 가로 오프셋이라
-		   창 폭을 키우거나 줄여도 본문 글 오른쪽 선을 따라가고, ty 는 문서 기준 top 이라 스크롤해도
-		   같은 자리다. 화면 밖으로 나가는 부분은 화면 안으로 clamp 한다. */
-		function applySnavPos(rx, ty) {
+		   창 폭을 키우거나 줄여도 본문 글 오른쪽 선을 따라가고, top 은 화면(뷰포트) 기준 top 이라
+		   스크롤해도 화면의 같은 자리에 머문다. 화면 밖으로 나가는 부분은 화면 안으로 clamp 하며,
+		   자동 스크롤 퀵메뉴(#vrs-as)와 겹치면 그 왼쪽으로 비켜 세운다. */
+		function applySnavPos(rx, top) {
 			if (!snavEl) return null;
 			var m = snavMetrics();
 			var maxL = Math.max(0, m.cw - m.w);
 			var maxT = Math.max(0, m.ch - m.h);
 			var l = Math.round(Math.min(Math.max(snavEdge() + rx, 0), maxL));
-			var t = Math.round(Math.min(Math.max(ty - (window.pageYOffset || 0), 0), maxT));
+			var t = Math.round(Math.min(Math.max(top, 0), maxT));
+			l = snavAvoidAs(l, t, m.w, m.h);
 			snavEl.style.left = l + 'px';
 			snavEl.style.top = t + 'px';
 			snavEl.style.right = 'auto';
@@ -1152,14 +1165,29 @@
 			return { left: l, top: t };
 		}
 
-		/* 예전 뷰포트 기준 {"left","top"} 저장값을 본문 기준 {"rx","ty"} 로 한 번 옮겨 저장한다 */
+		/* 예전 저장값을 화면 기준 {"rx","top"} 으로 한 번 옮겨 저장한다.
+		   v1.0.0 {"rx","ty"} 는 ty − 지금 스크롤 위치를 화면 top 으로 삼되, 화면 밖이면(스크롤이 복원되지 않아
+		   어긋난 값으로 보고) 기본 자리로 되돌린다. 더 예전 {"left","top"} 는 화면 좌표 그대로라 rx 만 바꾼다. */
 		function convertLegacySnavPos() {
-			if (!snavPos || typeof snavPos.legacyLeft !== 'number') return;
+			if (!snavPos) return;
 			var m = snavMetrics();
-			var l = Math.min(Math.max(snavPos.legacyLeft, 0), Math.max(0, m.cw - m.w));
-			var t = Math.min(Math.max(snavPos.legacyTop, 0), Math.max(0, m.ch - m.h));
-			snavPos = { rx: Math.round(l - snavEdge()), ty: Math.round(t + (window.pageYOffset || 0)) };
-			lsSet(SNAV_POS_KEY, JSON.stringify(snavPos));
+			var maxT = Math.max(0, m.ch - m.h);
+			var maxL = Math.max(0, m.cw - m.w);
+			var next = null;
+			if (typeof snavPos.legacyTy === 'number') {
+				var t = Math.round(snavPos.legacyTy - (window.pageYOffset || 0));
+				if (t >= -1 && t <= m.ch - m.h + 1) next = { rx: Math.round(snavPos.rx), top: t };
+			} else if (typeof snavPos.legacyLeft === 'number') {
+				var l = Math.min(Math.max(snavPos.legacyLeft, 0), maxL);
+				var lt = Math.min(Math.max(snavPos.legacyTop, 0), maxT);
+				next = { rx: Math.round(l - snavEdge()), top: Math.round(lt) };
+			}
+			if (next) {
+				snavPos = next;
+				lsSet(SNAV_POS_KEY, JSON.stringify(snavPos));
+			} else {
+				resetSnavPos();	/* 이상한 예전 값은 지우고 기본 자리로 */
+			}
 		}
 
 		/* 저장한 위치를 지우고 자동 flush 자리로 되돌린다(기본 자리 근처에 놓거나 구분선을 두 번 누를 때) */
@@ -1178,8 +1206,8 @@
 		function positionSnav() {
 			if (!snavEl) return;
 			if (snavDrag && snavDrag.moved) return;	/* 끄는 동안에는 끌기 좌표가 기준 */
-			if (snavPos && typeof snavPos.legacyLeft === 'number') convertLegacySnavPos();
-			if (snavPos) { applySnavPos(snavPos.rx, snavPos.ty); return; }
+			if (snavPos && (typeof snavPos.legacyTy === 'number' || typeof snavPos.legacyLeft === 'number')) convertLegacySnavPos();
+			if (snavPos) { applySnavPos(snavPos.rx, snavPos.top); return; }
 			var p = snavDefaultPos();
 			snavEl.style.left = p.left + 'px';
 			snavEl.style.right = 'auto';
@@ -1237,10 +1265,11 @@
 				/* 기본 자리 가까이에 놓았으면 저장을 지우고 원래 자동 flush 자리로 되돌린다 */
 				resetSnavPos();
 			} else {
-				/* 놓은 자리를 본문 오른쪽 선 기준 가로 오프셋(rx) + 문서 기준 top(ty)으로 기억한다 */
-				snavPos = { rx: Math.round(left - snavEdge()), ty: Math.round(top + (window.pageYOffset || 0)) };
+				/* 놓은 자리를 본문 오른쪽 선 기준 가로 오프셋(rx) + 화면(뷰포트) 기준 top 으로 기억한다.
+				   자동 스크롤 퀵메뉴와 겹쳐 비켜 섰다면 실제로 보이는 자리를 그대로 저장한다. */
+				var applied = applySnavPos(Math.round(left - snavEdge()), top) || { left: left, top: top };
+				snavPos = { rx: Math.round(applied.left - snavEdge()), top: Math.round(applied.top) };
 				lsSet(SNAV_POS_KEY, JSON.stringify(snavPos));
-				applySnavPos(snavPos.rx, snavPos.ty);
 			}
 			/* 끌고 놓은 뒤의 click 한 번은 삼켜 버튼·링크 동작이 실행되지 않게 한다 */
 			snavSuppressClick = true;
@@ -2038,7 +2067,8 @@
 				if (mode === 'book' && book) book.layout(current);
 				paintProgress();
 			});
-			/* v1.0.0: 자동 스크롤 퀵메뉴가 켜지고 꺼질 때(html.vrs-as-live 변화)도 내비 위치를 다시 잡는다(끄는 동안에는 건너뜀) */
+			/* v1.0.0: 자동 스크롤 퀵메뉴가 켜지고 꺼질 때(html.vrs-as-live 변화)도 내비 위치를 다시 잡는다(끄는 동안에는 건너뜀)
+			   — v1.0.1 에서는 퀵메뉴도 본문 오른쪽 선에 붙어 같은 열을 쓰므로 겹침 회피(snavAvoidAs)도 함께 다시 계산된다 */
 			if (window.MutationObserver) {
 				new MutationObserver(function () { if (snavEl && !snavEl.hidden) positionSnav(); })
 					.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
@@ -2131,7 +2161,7 @@
 
 	/* ------------------------------------------------------------------
 	   댓글 접기/열기 — 머리글 줄(댓글 N)을 누르면 댓글 목록과 작성창이 열린다
-	   · 처음에는 접힌 상태. html.vrs-fb-js 가 있을 때만 CSS 가 패널을 감춘다.
+	   · 처음 상태는 스킨 설정 comment_default(기본 닫힘). 서버가 열림이면 .vrs-fb-open 을 그려 둔다. html.vrs-fb-js 가 있을 때만 CSS 가 패널을 감춘다.
 	   · #comment·#comment_123 으로 들어오거나 댓글을 등록하면 펼친다.
 	   ------------------------------------------------------------------ */
 	function initCommentToggle() {
@@ -2148,6 +2178,7 @@
 			wrap.classList.toggle('vrs-fb-open', on);
 			btn.setAttribute('aria-expanded', on ? 'true' : 'false');
 		}
+		setOpen(isOpen());	/* 서버가 기본 열림으로 그렸으면 aria-expanded 도 맞춘다 */
 
 		btn.addEventListener('click', function () { setOpen(!isOpen()); });
 
@@ -2651,6 +2682,12 @@
 			return v;
 		}
 
+		/* 스킨 설정의 기본 색(v1.0.2) — 방문자가 색을 고르지 않았을 때 이 색으로 보인다 */
+		var DEF = {
+			bg: norm(root.getAttribute('data-vrs-def-bg') || ''),
+			ink: norm(root.getAttribute('data-vrs-def-ink') || '')
+		};
+
 		function load() {
 			var raw = lsGet(KEY);
 			if (!raw) return;
@@ -2763,9 +2800,9 @@
 
 		function apply() {
 			var th = themeColors();
-			var bg = state.bg || th.paper;
-			var ink = state.ink || th.ink;
-			var on = !!(state.bg || state.ink);
+			var bg = state.bg || DEF.bg || th.paper;
+			var ink = state.ink || DEF.ink || th.ink;
+			var on = !!(state.bg || state.ink || DEF.bg || DEF.ink);
 			if (on) {
 				root.classList.add('vrs-cc');
 				root.style.setProperty('--vrs-cc-bg', bg);

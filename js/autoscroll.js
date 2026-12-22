@@ -7,7 +7,8 @@
  * 저장 키는 모두 vrs:as_* — 사이트의 자동스크롤 애드온(autoScrollState 등)과 겹치지 않는다.
  *   vrs:as_state    'ON' | 'OFF'   시작 상태(새로고침 시 이어서 시작)
  *   vrs:as_speed    '0.9'          다이얼로 고른 속도 (0.2 ~ 2.0)
- *   vrs:as_pos      {"top":..,"left":..}  끌어서 옮긴 위치
+ *   vrs:as_pos      {"rx":..,"top":..}  끌어서 옮긴 위치 — rx 는 본문 오른쪽 선 기준 가로 오프셋, top 은 화면 기준 top
+ *                   (v1.0.1 이전 {"top","left"} 는 처음 적용할 때 rx 로 한 번 옮긴다)
  *   vrs:as_hidden_until  닫기(X) 후 다시 보일 시각(ms)
  *   vrs:as_collapsed 'Y' | 'N'      라벨 두 번 누르기로 접은 상태
  *
@@ -100,7 +101,12 @@
 	var valEl = document.getElementById('vrs-as-val');
 
 	/* ------------------------------------------------------------------
-	   위치 — 기본은 상단 바 바로 아래 오른쪽. 끌어서 옮기면 vrs:as_pos 에 저장
+	   위치 (v1.0.1) — 뷰포트 오른쪽 끝이 아니라 본문 오른쪽 선에 바짝 붙는 자리.
+	   기준은 우측 보조 내비(js/viewer.js snavEdge)와 같다 — 일반 보기는 레이아웃 본문 상자
+	   (.content_area), 전체 보기(?vrs_full=1)는 글 본문 단(#vrs-viewer). 창 폭을 바꾸거나
+	   전체 보기·책 넘김으로 전환할 때마다 다시 계산해 본문 오른쪽 선을 따라간다.
+	   화면이 좁거나 창 밖으로 나가면 화면 안으로 당겨온다. 끌어서 옮기면 vrs:as_pos
+	   {"rx":..,"top":..} 에 저장 — rx 는 본문 오른쪽 선 기준 가로 오프셋, top 은 화면 기준 top.
 	   ------------------------------------------------------------------ */
 	var posSaved = null;
 	(function () {
@@ -108,21 +114,53 @@
 		if (!raw) return;
 		try {
 			var o = JSON.parse(raw);
-			if (o && typeof o.top === 'number' && typeof o.left === 'number') posSaved = { top: o.top, left: o.left };
+			/* v1.0.1: {"rx","top"} — rx 는 본문 오른쪽 선 기준 가로 오프셋, top 은 화면(뷰포트) 기준 top */
+			if (o && typeof o.rx === 'number' && typeof o.top === 'number' && isFinite(o.rx) && isFinite(o.top)) {
+				posSaved = { rx: o.rx, top: o.top };
+			} else if (o && typeof o.top === 'number' && typeof o.left === 'number' && isFinite(o.top) && isFinite(o.left)) {
+				/* 예전 화면 좌표 {"left","top"} — 처음 적용할 때 rx 만 본문 선 기준으로 옮긴다 */
+				posSaved = { legacyLeft: o.left, top: o.top };
+			}
 		} catch (e) {}
 	})();
 
-	function clampSavedPos() {
-		var r = box.getBoundingClientRect();
-		var maxT = Math.max(0, window.innerHeight - r.height);
-		var maxL = Math.max(0, window.innerWidth - r.width);
+	/* 본문 오른쪽 선 — js/viewer.js snavEdge 와 같은 기준 */
+	function edgeX() {
+		var box = document.querySelector('.content_area') || viewer || app;
+		var r = box ? box.getBoundingClientRect() : null;
+		return r ? Math.round(r.right) : (document.documentElement.clientWidth || window.innerWidth || 0);
+	}
+	function metrics() {
+		return {
+			w: box.offsetWidth || 52,
+			h: box.offsetHeight || 0,
+			cw: document.documentElement.clientWidth || window.innerWidth || 0,
+			ch: window.innerHeight || document.documentElement.clientHeight || 0
+		};
+	}
+	function convertLegacyPos() {
+		if (!posSaved || typeof posSaved.legacyLeft !== 'number') return;
+		posSaved = { rx: Math.round(posSaved.legacyLeft - edgeX()), top: Math.round(posSaved.top) };
+		lsSet(K.pos, JSON.stringify(posSaved));
+	}
+	function applySavedPos() {
+		var m = metrics();
+		var maxL = Math.max(0, m.cw - m.w);
+		var maxT = Math.max(0, m.ch - m.h);
+		var left = Math.round(clamp(edgeX() + posSaved.rx, 0, maxL));
+		if (left < 4) left = 4;
 		box.style.right = 'auto';
-		box.style.left = Math.round(clamp(posSaved.left, 0, maxL)) + 'px';
+		box.style.left = left + 'px';
 		box.style.top = Math.round(clamp(posSaved.top, 0, maxT)) + 'px';
 	}
 	function defaultPos() {
-		box.style.left = 'auto';
-		box.style.right = (isMobile ? 10 : 16) + 'px';
+		var m = metrics();
+		var margin = isMobile ? 10 : 16;
+		var maxL = Math.max(0, m.cw - m.w - margin);
+		var left = Math.min(edgeX(), maxL);
+		if (left < 4) left = 4;
+		box.style.right = 'auto';
+		box.style.left = Math.round(left) + 'px';
 		var hd = document.getElementById('vrs-hd');
 		var top = 90;
 		if (hd) {
@@ -131,13 +169,21 @@
 		}
 		box.style.top = Math.max(12, Math.round(top)) + 'px';
 	}
-	function reposition() { if (posSaved) clampSavedPos(); else defaultPos(); }
+	function reposition() {
+		if (box.hidden) return;
+		if (posSaved) { convertLegacyPos(); applySavedPos(); }
+		else defaultPos();
+	}
 
 	/* ------------------------------------------------------------------
 	   접힘 — 라벨 두 번 누르기(더블클릭/더블탭)로 토글, 스크롤 중에는 자동으로 접힌다
 	   ------------------------------------------------------------------ */
 	var savedCollapsed = lsGet(K.collapsed) === 'Y';
-	function applyCollapsed(c) { box.classList.toggle('is-collapsed', !!c); }
+	function applyCollapsed(c) {
+		box.classList.toggle('is-collapsed', !!c);
+		/* 접힘/펼침으로 높이가 바뀌면 화면 밖으로 나가지 않게 다시 잡는다 */
+		if (!box.hidden && box.offsetHeight) reposition();
+	}
 	function toggleCollapsed() {
 		savedCollapsed = !box.classList.contains('is-collapsed');
 		applyCollapsed(savedCollapsed);
@@ -182,8 +228,10 @@
 		box.classList.remove('is-dragging');
 		if (moved) {
 			var r = box.getBoundingClientRect();
-			posSaved = { top: Math.round(r.top), left: Math.round(r.left) };
+			/* 놓은 자리를 본문 오른쪽 선 기준 가로 오프셋(rx) + 화면(뷰포트) 기준 top 으로 기억한다 */
+			posSaved = { rx: Math.round(r.left - edgeX()), top: Math.round(r.top) };
 			lsSet(K.pos, JSON.stringify(posSaved));
+			applySavedPos();
 		}
 	}
 

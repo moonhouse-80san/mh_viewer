@@ -231,7 +231,7 @@
 
 	<!-- 댓글 (이전·다음 글 아래) -->
 	<!--@if($mi->show_comments == 'Y' && $oDocument->isAccessible())-->
-	<div class="vrs-comments">
+	<div class="vrs-comments<!--@if($mi->comment_default == 'Y')--> vrs-fb-open<!--@end-->" data-fb-default="{$mi->comment_default}">
 		<include target="_comment.html" />
 	</div>
 	<!--@end-->
@@ -267,7 +267,7 @@
 		</nav>
 	</aside>
 
-	<!-- 우측 보조 내비(v0.3.2 · v1.0.0) — 스크롤이 본문에 들어가 상단 메뉴바가 지나가면 본문 오른쪽 선(일반 보기는 .content_area, 전체 보기는 글 본문 단)에 바짝 붙는다(js/viewer.js syncSnav·positionSnav). 이전·다음 버튼은 마우스를 올리면 글 제목 툴팁(data-tip). 어느 부분이든 마우스·터치로 끌어 옮기고(위치 vrs:snav_pos 는 본문 오른쪽 선 기준 상대 위치·문서 기준 top 이라 창 크기를 바꿔도 본문 오른쪽 선을 따라감) 구분선(.vrs-snav-sep)을 두 번 누르면 기본 자리로 돌아간다 -->
+	<!-- 우측 보조 내비(v0.3.2 · v1.0.0 · v1.0.1) — 스크롤이 본문에 들어가 상단 메뉴바가 지나가면 본문 오른쪽 선(일반 보기는 .content_area, 전체 보기는 글 본문 단)에 바짝 붙는다(js/viewer.js syncSnav·positionSnav). 이전·다음 버튼은 마우스를 올리면 글 제목 툴팁(data-tip). 어느 부분이든 마우스·터치로 끌어 옮기고(위치 vrs:snav_pos 는 본문 오른쪽 선 기준 가로 오프셋 rx + 화면 기준 top 이라 창 크기를 바꿔도 본문 오른쪽 선을 따라가고 스크롤해도 화면의 같은 자리에 머묾) 구분선(.vrs-snav-sep)을 두 번 누르면 기본 자리로 돌아간다 -->
 	<nav class="vrs-snav" id="vrs-snav" aria-label="글 이동" hidden>
 		<button type="button" class="vrs-snav-b" data-vrs-jump="top" title="맨 위로" aria-label="맨 위로"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-up"></use></svg></button>
 		<button type="button" class="vrs-snav-b" data-vrs-jump="bottom" title="맨 아래로" aria-label="맨 아래로"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-down"></use></svg></button>

@@ -10,6 +10,7 @@
 	if(!isset($mi->line_height) || !is_numeric($mi->line_height)) $mi->line_height = '1.95';
 	if(!isset($mi->show_drawer) || $mi->show_drawer === '') $mi->show_drawer = 'Y';
 	if(!isset($mi->show_comments) || $mi->show_comments === '') $mi->show_comments = 'Y';
+	if(!isset($mi->comment_default) || !in_array((string)$mi->comment_default, array('Y','N'), true)) $mi->comment_default = 'N';
 	if(!isset($mi->resume_enable) || $mi->resume_enable === '') $mi->resume_enable = 'Y';
 	if(!isset($mi->resume_server) || $mi->resume_server === '') $mi->resume_server = 'Y';
 	if(!isset($mi->resume_notice) || $mi->resume_notice === '') $mi->resume_notice = 'Y';
@@ -17,6 +18,22 @@
 	if(!isset($mi->show_admin_panel) || $mi->show_admin_panel === '') $mi->show_admin_panel = 'Y';
 	if(!isset($mi->admin_status) || trim((string)$mi->admin_status) === '') $mi->admin_status = 'PRIVATE';
 	if(!isset($mi->accent)) $mi->accent = '';
+
+	/* 기본 색(v1.0.2) — 관리자가 정한 배경·글자색. 방문자가 색을 고르지 않았을 때 쓰고, 비우면 테마 색을 따른다 */
+	$vrs_def_bg = isset($mi->default_bg) ? trim((string)$mi->default_bg) : '';
+	if(strlen($vrs_def_bg) !== 4 && strlen($vrs_def_bg) !== 7) $vrs_def_bg = '';
+	if($vrs_def_bg !== '' && !preg_match('/^#[0-9a-fA-F]+$/', $vrs_def_bg)) $vrs_def_bg = '';
+	$vrs_def_bg = strtolower($vrs_def_bg);
+	if(strlen($vrs_def_bg) === 4) $vrs_def_bg = '#' . substr($vrs_def_bg, 1, 1) . substr($vrs_def_bg, 1, 1) . substr($vrs_def_bg, 2, 1) . substr($vrs_def_bg, 2, 1) . substr($vrs_def_bg, 3, 1) . substr($vrs_def_bg, 3, 1);
+	$mi->default_bg = $vrs_def_bg;
+	$vrs_def_ink = isset($mi->default_ink) ? trim((string)$mi->default_ink) : '';
+	if(strlen($vrs_def_ink) !== 4 && strlen($vrs_def_ink) !== 7) $vrs_def_ink = '';
+	if($vrs_def_ink !== '' && !preg_match('/^#[0-9a-fA-F]+$/', $vrs_def_ink)) $vrs_def_ink = '';
+	$vrs_def_ink = strtolower($vrs_def_ink);
+	if(strlen($vrs_def_ink) === 4) $vrs_def_ink = '#' . substr($vrs_def_ink, 1, 1) . substr($vrs_def_ink, 1, 1) . substr($vrs_def_ink, 2, 1) . substr($vrs_def_ink, 2, 1) . substr($vrs_def_ink, 3, 1) . substr($vrs_def_ink, 3, 1);
+	$mi->default_ink = $vrs_def_ink;
+	$vrs_def_bg_json = json_encode($mi->default_bg);
+	$vrs_def_ink_json = json_encode($mi->default_ink);
 	if(!isset($mi->x_tools) || !in_array((string)$mi->x_tools, array('Y','N'), true)) $mi->x_tools = 'Y';
 	if(!isset($mi->x_offline) || !in_array((string)$mi->x_offline, array('Y','N'), true)) $mi->x_offline = 'Y';
 	if(!isset($mi->star_point) || !in_array((string)$mi->star_point, array('Y','N'), true)) $mi->star_point = 'N';

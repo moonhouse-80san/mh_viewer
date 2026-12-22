@@ -6,9 +6,9 @@
 }
 <div class="feedback" id="comment">
 	<div class="fbHeader">
-		<!-- 댓글 영역은 머리글 줄을 누르면 목록·작성창이 열린다(기본은 접힘, js/viewer.js) -->
+		<!-- 댓글 영역은 머리글 줄을 누르면 목록·작성창이 열린다(처음 상태는 스킨 설정 comment_default, 기본 닫힘, js/viewer.js) -->
 		<!--@if($vrs_fb_any)-->
-		<button type="button" class="vrs-fbtoggle" id="vrs-fbtoggle" aria-expanded="false" aria-controls="vrs-fbpanel">
+		<button type="button" class="vrs-fbtoggle" id="vrs-fbtoggle" aria-expanded="<!--@if($mi->comment_default == 'Y')-->true<!--@else-->false<!--@end-->" aria-controls="vrs-fbpanel">
 			<span class="vrs-fbtoggle-ic" aria-hidden="true"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-comment"></use></svg></span>
 			<span class="vrs-fbtoggle-h">{$lang->comment} <em class="vrs-fbtoggle-n">{$vrs_fb_count}</em></span>
 			<span class="vrs-fbtoggle-hint vrs-fb-hint-closed"><!--@if($vrs_fb_count)-->댓글 보기<!--@else-->댓글 쓰기<!--@end--></span>

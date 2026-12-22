@@ -4,8 +4,8 @@
 	<title xml:lang="en">MH Viewer (Viewer-only)</title>
 	<description xml:lang="ko">글을 누르면 곧바로 뷰어로 열리는 읽기 전용 게시판 스킨. 회원별 이어 읽기 기억, 관리자 전용(비공개) 글과 배포, 라이믹스 다크모드 연동, 16px 인라인 SVG 아이콘.</description>
 	<description xml:lang="en">A reading board skin that opens every article straight in viewer mode. Per-member resume reading, admin-only (private) posts with release, Rhymix dark mode support, 16px inline SVG icons.</description>
-	<version>1.0.0</version>
-	<date>2026-12-21</date>
+	<version>1.1.0</version>
+	<date>2026-12-22</date>
 	<author email_address="80san@moonhouse.co.kr" link="https://moonhouse.co.kr/">
 		<name xml:lang="ko">80san</name>
 		<name xml:lang="en">80san</name>
@@ -108,6 +108,108 @@
 				<options value="N">
 					<title xml:lang="ko">표시 안 함</title>
 					<title xml:lang="en">Hide</title>
+				</options>
+			</var>
+
+			<var name="comment_default" type="radio">
+				<title xml:lang="ko">댓글창 기본 상태</title>
+				<title xml:lang="en">Comment panel default state</title>
+				<description xml:lang="ko">글을 열었을 때 댓글 목록·작성창을 처음부터 펼쳐 둘지 고릅니다. 방문자가 머리글 줄을 눌러 언제든 접고 펼칠 수 있습니다.</description>
+				<description xml:lang="en">Whether the comment list and form start expanded when an article opens. Visitors can still fold or unfold it.</description>
+				<options value="N">
+					<title xml:lang="ko">닫힘 (기본)</title>
+					<title xml:lang="en">Collapsed (default)</title>
+				</options>
+				<options value="Y">
+					<title xml:lang="ko">열림</title>
+					<title xml:lang="en">Expanded</title>
+				</options>
+			</var>
+		</group>
+
+		<group>
+			<title xml:lang="ko">기본 색</title>
+			<title xml:lang="en">Default colors</title>
+
+			<var name="default_bg" type="select">
+				<title xml:lang="ko">기본 배경 색</title>
+				<title xml:lang="en">Default background color</title>
+				<description xml:lang="ko">방문자가 색 설정에서 따로 고르지 않았을 때 본문에 쓰는 배경색입니다. 본문 색 패널에 있는 색 목록에서 고릅니다. '기본 (테마 색)'은 사이트 테마(라이트/다크) 색을 그대로 따릅니다.</description>
+				<description xml:lang="en">Background color used when a visitor has not picked one. Pick from the same palette as the reader color panel. 'Default (theme color)' follows the site theme.</description>
+				<options value="default">
+					<title xml:lang="ko">기본 (테마 색)</title>
+					<title xml:lang="en">Default (theme color)</title>
+				</options>
+				<options value="#f9c9cd">
+					<title xml:lang="ko">분홍 #f9c9cd</title>
+					<title xml:lang="en">Pink #f9c9cd</title>
+				</options>
+				<options value="#fbd5ac">
+					<title xml:lang="ko">살구 #fbd5ac</title>
+					<title xml:lang="en">Apricot #fbd5ac</title>
+				</options>
+				<options value="#fbf0a9">
+					<title xml:lang="ko">노랑 #fbf0a9</title>
+					<title xml:lang="en">Yellow #fbf0a9</title>
+				</options>
+				<options value="#cdecc7">
+					<title xml:lang="ko">연두 #cdecc7</title>
+					<title xml:lang="en">Light green #cdecc7</title>
+				</options>
+				<options value="#c3e3fb">
+					<title xml:lang="ko">하늘 #c3e3fb</title>
+					<title xml:lang="en">Sky #c3e3fb</title>
+				</options>
+				<options value="#b8c4e8">
+					<title xml:lang="ko">청회 #b8c4e8</title>
+					<title xml:lang="en">Blue gray #b8c4e8</title>
+				</options>
+				<options value="#ddc8f7">
+					<title xml:lang="ko">연보라 #ddc8f7</title>
+					<title xml:lang="en">Light purple #ddc8f7</title>
+				</options>
+				<options value="#1b1b1e">
+					<title xml:lang="ko">먹색 #1b1b1e</title>
+					<title xml:lang="en">Ink black #1b1b1e</title>
+				</options>
+				<options value="#ffffff">
+					<title xml:lang="ko">흰색 #ffffff</title>
+					<title xml:lang="en">White #ffffff</title>
+				</options>
+			</var>
+
+			<var name="default_ink" type="select">
+				<title xml:lang="ko">기본 글자 색</title>
+				<title xml:lang="en">Default text color</title>
+				<description xml:lang="ko">방문자가 따로 고르지 않았을 때 본문 글자색입니다. 본문 색 패널에 있는 색 목록에서 고릅니다. '기본 (테마 색)'은 테마 색을 그대로 따릅니다.</description>
+				<description xml:lang="en">Text color used when a visitor has not picked one. Pick from the same palette as the reader color panel. 'Default (theme color)' follows the theme.</description>
+				<options value="default">
+					<title xml:lang="ko">기본 (테마 색)</title>
+					<title xml:lang="en">Default (theme color)</title>
+				</options>
+				<options value="#ffffff">
+					<title xml:lang="ko">흰색 #ffffff</title>
+					<title xml:lang="en">White #ffffff</title>
+				</options>
+				<options value="#1c1c1c">
+					<title xml:lang="ko">검정 #1c1c1c</title>
+					<title xml:lang="en">Black #1c1c1c</title>
+				</options>
+				<options value="#cf2c2c">
+					<title xml:lang="ko">빨강 #cf2c2c</title>
+					<title xml:lang="en">Red #cf2c2c</title>
+				</options>
+				<options value="#8a4a12">
+					<title xml:lang="ko">갈색 #8a4a12</title>
+					<title xml:lang="en">Brown #8a4a12</title>
+				</options>
+				<options value="#1668dc">
+					<title xml:lang="ko">파랑 #1668dc</title>
+					<title xml:lang="en">Blue #1668dc</title>
+				</options>
+				<options value="#1f7a33">
+					<title xml:lang="ko">초록 #1f7a33</title>
+					<title xml:lang="en">Green #1f7a33</title>
 				</options>
 			</var>
 		</group>

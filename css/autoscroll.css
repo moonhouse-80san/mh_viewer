@@ -4,7 +4,10 @@
    글 화면의 '스크롤' 읽기 모드에서만 body 바로 아래 #vrs-as 로 붙는다.
    색은 스킨 팔레트와 같은 값(라이트/다크)을 쓰고, 방문자 지정색(html.vrs-cc)이어도
    메뉴는 테마 UI 색으로 그려 본문 대비가 낮아도 조작할 수 있게 한다(색 패널과 같은 원칙).
-   id/class 는 전부 vrs-as-* — 사이트의 자동스크롤 애드온(#autoscroll-quickmenu)과 겹치지 않는다.
+	id/class 는 전부 vrs-as-* — 사이트의 자동스크롤 애드온(#autoscroll-quickmenu)과 겹치지 않는다.
+   v1.0.1: 자리는 js/autoscroll.js 가 본문 오른쪽 선(일반 보기 .content_area, 전체 보기 #vrs-viewer)에
+   맞춰 인라인 left/top 으로 잡는다(리사이즈·표시 전환 때마다 재계산). 아래 top/right 값은 스크립트가
+   자리를 잡기 전의 임시값이다.
    ========================================================================== */
 .vrs-as {
 	--as-surface: #ffffff;

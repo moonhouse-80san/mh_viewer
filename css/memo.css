@@ -263,10 +263,11 @@
 	.vrs .vrs-memo-selb svg { width: 18px; height: 18px; }
 }
 
-/* 넓은 화면에서 메모판이 열려 있으면 자동 스크롤 퀵메뉴(.vrs-as, body 바로 아래 fixed, 인라인 right 값이 있음)는
-   패널과 겹치지 않게 왼쪽으로 비켜 준다. js/memo.js 가 오른쪽 끝에 있을 때만 html.vrs-memo-shift-as 를 붙인다 */
+/* 넓은 화면에서 메모판이 열려 있으면 자동 스크롤 퀵메뉴(.vrs-as, body 바로 아래 fixed, 인라인 left·top 값이 있음)는
+   패널과 겹치지 않게 왼쪽으로 비켜 준다. js/memo.js 가 패널 상자와 실제로 겹칠 때만 html.vrs-memo-shift-as 를 붙인다.
+   v1.0.1: 퀵메뉴는 본문 오른쪽 선 기준 인라인 left 로 자리를 잡으므로 left:auto !important 로 인라인 값을 놓아야 right 가 먹는다 */
 @media (min-width: 1100px) {
-	html.vrs-memo-shift-as .vrs-as { right: 348px !important; }
+	html.vrs-memo-shift-as .vrs-as { left: auto !important; right: 348px !important; }
 }
 
 /* 좁은 화면: 아래에서 올라오는 시트 */
