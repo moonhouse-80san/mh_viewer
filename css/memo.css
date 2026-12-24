@@ -1,6 +1,6 @@
 @charset "utf-8";
 /* ==========================================================================
-   MH Viewer — 관리자 전용 메모판 (v0.2.37, js/memo.js)
+   MH Viewer — 관리자 전용 메모판 (v1.1.2, js/memo.js)
    · 넓은 화면(>= 1100px): 본문 오른쪽에 붙는 패널(스크롤해도 따라옴)
    · 좁은 화면(< 1100px): 화면 아래에서 올라오는 시트
    · 카드마다 위치(loc) 배지 + 원문(t) + 수정글(edit) + [원문→수정]·[수정글 복사]·[삭제]
@@ -168,11 +168,12 @@
 }
 .vrs-memo-ap-list:empty { display: none; }
 .vrs-memo-ap-row {
-	display: flex; align-items: baseline; gap: 6px; min-width: 0;
+	display: flex; flex-direction: column; gap: 2px; min-width: 0;
 	padding: 4px 6px; border-radius: 6px;
 	background: var(--vrs-surface); border: 1px solid var(--vrs-line-2);
 	font-size: 12px; line-height: 1.45;
 }
+.vrs-memo-ap-main { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .vrs-memo-ap-tx {
 	flex: 1 1 auto; min-width: 0; color: var(--vrs-ink-2);
 	white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -350,3 +351,141 @@ html.vrs-cc #vrs-app .vrs-memo-selb { color: var(--vrs-accent-ink); }
 .vrs-memo-bk-btns .vrs-btn:disabled { opacity: .45; cursor: default; }
 .vrs-memo-bk-note { margin: 8px 0 0; color: var(--vrs-ink-3); font-size: 11.5px; line-height: 1.5; }
 
+
+/* ---- v1.1.1: 지우기(빈칸 삭제) · 반영한 메모 자동 삭제 옵션 · 직전 되돌리기 · 일치 줄 번호 ---- */
+.vrs-memo-lbrow { display: flex; align-items: center; gap: 6px; margin: 6px 2px 3px; }
+.vrs-memo-lbrow .vrs-memo-lb { margin: 0; }
+.vrs-memo-dc {
+	display: inline-flex; align-items: center; gap: 3px; margin-left: auto;
+	font-size: 11px; line-height: 1.2; color: var(--vrs-ink-3); cursor: pointer; white-space: nowrap;
+}
+.vrs-memo-dc .vrs-memo-delchk { width: 13px; height: 13px; margin: 0; accent-color: var(--vrs-accent); }
+.vrs-memo-dc:has(.vrs-memo-delchk:checked) { color: var(--vrs-lock); font-weight: 700; }
+.vrs .vrs-memo-ta.vrs-memo-edit:disabled { opacity: .5; background: var(--vrs-surface-2); border-style: dashed; }
+
+.vrs-memo-opts { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; min-width: 0; }
+.vrs-memo-chk {
+	display: inline-flex; align-items: center; gap: 4px; min-width: 0;
+	font-size: 11.5px; color: var(--vrs-ink-2); cursor: pointer; white-space: nowrap;
+}
+.vrs-memo-chk input { width: 14px; height: 14px; margin: 0; flex: 0 0 auto; accent-color: var(--vrs-accent); }
+.vrs .vrs-btn.vrs-memo-undo {
+	margin-left: auto; height: 26px; padding: 0 8px; flex: 0 0 auto;
+	font-size: 11.5px; white-space: nowrap;
+}
+.vrs .vrs-btn.vrs-memo-undo:disabled { opacity: .45; cursor: default; }
+
+.vrs-memo-ap-ln { font-size: 11px; line-height: 1.4; color: var(--vrs-ink-3); word-break: keep-all; overflow-wrap: anywhere; }
+.vrs-memo-ap-ln .is-cur { color: var(--vrs-accent); font-weight: 700; }
+
+.vrs-memo-bk-row .vrs-memo-bk-tx { flex: 1 1 auto; min-width: 0; }
+.vrs-memo-bk-btns { display: inline-flex; gap: 4px; flex: 0 0 auto; }
+.vrs-memo-bk-btns .vrs-btn { height: 24px; padding: 0 7px; font-size: 11.5px; }
+
+/* ---- v1.1.2: 게시판 공통 노트 (어느 회차를 열어도 같은 게시판 노트, 번호 no) ---- */
+.vrs .vrs-btn.vrs-memo-noteb { height: 30px; flex: 0 0 auto; font-weight: 700; }
+.vrs .vrs-btn.vrs-memo-noteb[aria-expanded='true'] {
+	color: var(--vrs-accent); border-color: var(--vrs-accent); background: var(--vrs-accent-soft);
+}
+.vrs-memo.is-notes .vrs-memo-cnt { display: none; }
+.vrs-memo-list[hidden], .vrs-memo-ft[hidden] { display: none !important; }
+.vrs-memo-notes { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.vrs-memo-notes[hidden] { display: none; }
+.vrs-memo-notes-hd { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; padding: 8px 10px 4px; }
+.vrs-memo-notes-t { font-size: .92rem; font-weight: 700; white-space: nowrap; }
+.vrs-memo-notes-cnt { font-size: 12px; color: var(--vrs-ink-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vrs .vrs-btn.vrs-memo-notes-add {
+	margin-left: auto; height: 28px; padding: 0 8px; flex: 0 0 auto; font-size: 12px; font-weight: 700;
+	color: var(--vrs-accent); border-color: color-mix(in srgb, var(--vrs-accent) 45%, var(--vrs-line));
+	background: var(--vrs-accent-soft);
+}
+.vrs-memo-notes-guide {
+	margin: 0; padding: 0 12px 8px; font-size: 11.5px; line-height: 1.5;
+	color: var(--vrs-ink-3); word-break: keep-all;
+}
+.vrs-memo-notes-list {
+	flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+	padding: 0 10px 10px; display: flex; flex-direction: column; gap: 8px;
+}
+.vrs-memo-notes-list:empty { display: none; }
+.vrs-memo-notes-empty {
+	margin: 0; padding: 8px 14px 18px; font-size: 12.5px; color: var(--vrs-ink-3);
+	line-height: 1.65; word-break: keep-all;
+}
+.vrs-memo-notes-empty[hidden] { display: none; }
+.vrs-memo-notes-ft {
+	flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; gap: 6px;
+	padding: 5px 12px; border-top: 1px solid var(--vrs-line-2); background: var(--vrs-surface-2);
+}
+.vrs-memo-notes-st {
+	min-width: 0; font-size: 11.5px; color: var(--vrs-ink-3); text-align: right;
+	overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.vrs-memo-notes-st.is-save { color: var(--vrs-ink-2); }
+.vrs-memo-notes-st.is-ok { color: var(--vrs-ink-3); }
+.vrs-memo-notes-st.is-err { color: var(--vrs-lock); }
+
+.vrs-note-card {
+	flex: 0 0 auto; min-width: 0;
+	padding: 8px 8px 5px;
+	border: 1px solid var(--vrs-line-2);
+	border-radius: 12px;
+	background: var(--vrs-surface-2);
+}
+.vrs-note-hd { display: flex; align-items: center; gap: 6px; margin: 0 0 5px; }
+/* 번호 배지(#N) — 숫자는 직접 고칠 수 있는 작은 입력칸 */
+.vrs-note-no {
+	display: inline-flex; align-items: center; flex: 0 0 auto; height: 28px;
+	padding: 0 3px 0 7px; border-radius: 8px;
+	border: 1px solid color-mix(in srgb, var(--vrs-accent) 38%, var(--vrs-line));
+	background: var(--vrs-accent-soft); color: var(--vrs-accent);
+	font-family: var(--vrs-ui-font); font-size: 12.5px; font-weight: 800; line-height: 1;
+	font-variant-numeric: tabular-nums;
+}
+.vrs-note-no-hash { font-weight: 800; opacity: .8; margin-right: 1px; }
+.vrs .vrs-note-no-in {
+	width: 4.2em; height: 22px; padding: 0 1px; margin: 0;
+	border: 0; background: transparent; color: inherit;
+	font: inherit; font-weight: 800; text-align: center;
+	-moz-appearance: textfield; appearance: textfield;
+}
+.vrs-note-no-in::-webkit-outer-spin-button,
+.vrs-note-no-in::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.vrs-note-no-in:focus { outline: 2px solid color-mix(in srgb, var(--vrs-accent) 45%, transparent); outline-offset: 0; border-radius: 4px; }
+.vrs .vrs-note-title {
+	flex: 1 1 auto; min-width: 0; height: 28px; margin: 0; padding: 0 8px;
+	border: 1px solid var(--vrs-line-2); border-radius: 8px;
+	background: var(--vrs-surface); color: var(--vrs-ink);
+	font-family: var(--vrs-ui-font); font-size: 13px; font-weight: 700;
+}
+.vrs .vrs-note-title::placeholder { color: var(--vrs-ink-3); opacity: .9; font-weight: 400; }
+.vrs .vrs-note-body {
+	display: block; width: 100%; min-height: 4.8em; max-height: 42vh; margin: 0;
+	padding: 7px 8px;
+	border: 1px solid color-mix(in srgb, var(--vrs-accent) 30%, var(--vrs-line-2)); border-radius: 8px;
+	background: var(--vrs-surface); color: var(--vrs-ink);
+	font-family: var(--vrs-read-font); font-size: 13.5px; line-height: 1.65; letter-spacing: 0;
+	resize: none; overflow-y: auto;
+}
+.vrs .vrs-note-body::placeholder { color: var(--vrs-ink-3); opacity: .9; }
+.vrs .vrs-note-title:focus, .vrs .vrs-note-body:focus {
+	outline: 2px solid color-mix(in srgb, var(--vrs-accent) 45%, transparent); outline-offset: 1px;
+	border-color: var(--vrs-accent);
+}
+.vrs-note-ft { display: flex; align-items: center; gap: 4px; margin: 4px 0 0; }
+.vrs-note-time {
+	margin-right: auto; min-width: 0; font-size: 11px; color: var(--vrs-ink-3);
+	font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.vrs .vrs-note-act {
+	display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 6px; flex: 0 0 auto;
+	border: 1px solid transparent; border-radius: 6px; background: transparent;
+	color: var(--vrs-ink-2); font-family: var(--vrs-ui-font); font-size: 11.5px; line-height: 1; cursor: pointer;
+}
+.vrs .vrs-note-act:hover { color: var(--vrs-ink); background: var(--vrs-surface); border-color: var(--vrs-line); }
+.vrs .vrs-note-act.is-del:hover { color: #c43d3d; }
+.vrs .vrs-note-act svg { display: block; flex: 0 0 auto; }
+@media (max-width: 1099px) {
+	.vrs-memo-notes-list { padding: 0 10px 12px; }
+	.vrs .vrs-note-body { max-height: 34vh; }
+}
