@@ -620,6 +620,21 @@
 	}
 
 	/* ------------------------------------------------------------------
+	   관리자 전용 글 묶음 접힘/펼침 기억 (v1.2.0)
+	     목록에서 <details> 를 접거나 펴면 그 선택을 localStorage vrs:admin_open 에 기억해
+	     다음에 목록을 열어도(다른 글을 보고 돌아와도) 그대로 유지한다. 저장한 값이 없으면
+	     스킨 설정 admin_panel_open 의 기본 상태를 그대로 쓴다.
+	   ------------------------------------------------------------------ */
+	function initAdminPanel() {
+		var box = document.getElementById('vrs-admin');
+		if (!box) return;
+		var stored = lsGet('vrs:admin_open');
+		if (stored === '1') box.open = true;
+		else if (stored === '0') box.open = false;
+		box.addEventListener('toggle', function () { lsSet('vrs:admin_open', box.open ? '1' : '0'); });
+	}
+
+	/* ------------------------------------------------------------------
 	   카드형 요약 두 줄 꽉 채우기 (v0.2.22)
 	     list.html 이 요약 원문을 넉넉히(480) 담고 CSS(.vrs-card-sum)가 두 줄로 자르므로,
 	     두 줄이 넘치는 원문은 두째 줄이 꽉 찬 채 '…' 로 끝난다.
@@ -922,48 +937,31 @@
 			return Math.max(0, Math.min(1, (window.pageYOffset - top + 80) / height));
 		}
 
-		/* 글 상단 메뉴바(#vrs-mbar) 붙박이와 닫기(X) —
+		/* 글 상단 메뉴바(#vrs-mbar) 붙박이와 따라오는 팝업 ON/OFF —
 		   sticky top 은 CSS 가 calc(--vrs-top-h + --vrs-hd-h + 8px) 로 계산한다. 여기서는 상단 바(#vrs-hd)의
 		   실측 높이를 --vrs-hd-h 로 넣고, 메뉴바가 상단 바 아래에 붙은 상태(.is-stuck)를 표시한다.
 		   붙기 전 흐름 안 메뉴바의 아래 끝(mbarFlowBottom)은 syncSnav·topSafe 가 기준으로 쓴다.
-		   X(#vrs-mbar-x)는 자동 스크롤 퀵메뉴(#vrs-as)의 X 와 같은 숨김 시간(hideHours) 동안 — localStorage
-		   vrs:mbar_hidden_until 시각까지(0 이하면 이 페이지에서만) — 스크롤을 따라 내려온 팝업(.is-stuck)만
-		   숨긴다(.is-mbar-off). 흐름 안 원래 자리의 메뉴바는 그대로 보이고, X 를 다시 누르면 팝업 숨김이 풀린다. */
+		   우측 끝 토글(#vrs-mbar-x, v1.2.0)은 스크롤을 따라 내려온 팝업(.is-stuck)의 표시를 켜고 끈다.
+		   끄면 .is-mbar-off — 흐름 안 원래 자리의 메뉴바는 그대로 보이고 팝업만 감춘다. 선택은
+		   localStorage vrs:mbar_pop('off') 에 기억되어 다음 방문에도 유지되고, 토글을 다시 누르면 켜진다. */
 		var MBAR_STICK_GAP = 8;
-		var MBAR_HIDE_KEY = 'vrs:mbar_hidden_until';
-		var mbarSessionHidden = false;
-		var mbarReshowTimer = 0;
+		var MBAR_POP_KEY = 'vrs:mbar_pop';
 		var mbarHeightCache = 0;
-		function mbarHideHours() {
-			var h = NaN;
-			try {
-				var mc = window.vrsMbarConfig;
-				if (mc && mc.hideHours !== undefined) h = parseFloat(mc.hideHours);
-				else if (window.vrsAutoscrollConfig && window.vrsAutoscrollConfig.hideHours !== undefined) h = parseFloat(window.vrsAutoscrollConfig.hideHours);
-			} catch (e) {}
-			if (isNaN(h)) h = 24;	/* 자동 스크롤과 같은 안전한 기본값 */
-			return Math.max(0, h);
-		}
-		function mbarHiddenUntil() {
-			var u = parseInt(lsGet(MBAR_HIDE_KEY), 10) || 0;
-			if (!u) return 0;
-			if (u <= Date.now()) { lsRemove(MBAR_HIDE_KEY); return 0; }
-			return u;
-		}
-		function mbarIsHidden() {
-			return mbarSessionHidden || mbarHiddenUntil() > 0;
+		function mbarPopupOn() {
+			return lsGet(MBAR_POP_KEY) !== 'off';
 		}
 		function applyMbarVisibility() {
 			if (!mbarEl) return;
-			var hidden = mbarIsHidden();
+			var on = mbarPopupOn();
 			/* hidden/display:none 대신 .is-mbar-off — 흐름 안 원래 자리에서는 그대로 보이고,
 			   CSS(.vrs-mbar.is-stuck.is-mbar-off)가 상단 바 아래로 따라온 팝업일 때만 감춘다 */
-			mbarEl.classList.toggle('is-mbar-off', hidden);
+			mbarEl.classList.toggle('is-mbar-off', !on);
 			if (mbarXBtn) {
-				var tx = hidden ? '따라오는 팝업 메뉴 다시 보기' : '따라오는 팝업 메뉴 숨기기 (설정한 동안)';
-				var al = hidden ? '따라오는 팝업 메뉴 다시 보기' : '따라오는 팝업 메뉴 숨기기';
+				var pressed = on ? 'true' : 'false';
+				var tx = on ? '따라오는 팝업 메뉴 끄기' : '따라오는 팝업 메뉴 켜기';
+				if (mbarXBtn.getAttribute('aria-pressed') !== pressed) mbarXBtn.setAttribute('aria-pressed', pressed);
 				if (mbarXBtn.getAttribute('title') !== tx) mbarXBtn.setAttribute('title', tx);
-				if (mbarXBtn.getAttribute('aria-label') !== al) mbarXBtn.setAttribute('aria-label', al);
+				if (mbarXBtn.getAttribute('aria-label') !== tx) mbarXBtn.setAttribute('aria-label', tx);
 			}
 		}
 		/* 메뉴바의 흐름 속 높이 — 항상 흐름 안에 보이는 메뉴바의 높이를 재고, 0 이면 마지막 높이를 쓴다 */
@@ -974,42 +972,21 @@
 			}
 			return mbarHeightCache;
 		}
-		function scheduleMbarReshow() {
-			if (mbarReshowTimer) { window.clearTimeout(mbarReshowTimer); mbarReshowTimer = 0; }
-			var u = mbarHiddenUntil();
-			if (!u) return;
-			var wait = u - Date.now();
-			mbarReshowTimer = window.setTimeout(function () {
-				mbarReshowTimer = 0;
-				applyMbarVisibility();
-				updateStickyMbar();
-				syncSnav();
-			}, Math.min(wait + 200, 2147483000));
-		}
 		function hideMbar() {
-			var hours = mbarHideHours();
-			if (hours > 0) {
-				lsSet(MBAR_HIDE_KEY, String(Date.now() + hours * 3600 * 1000));
-				scheduleMbarReshow();
-			} else {
-				mbarSessionHidden = true;	/* 이 페이지에서만 숨김 — 새로 들어오면 다시 보임 */
-			}
+			lsSet(MBAR_POP_KEY, 'off');
 			applyMbarVisibility();
 			updateStickyMbar();
 			syncSnav();
 		}
-		/* X 를 다시 누르면(흐름 안 원래 자리의 메뉴바에서) 팝업 숨김을 풀고 바로 보이게 한다 */
 		function showMbar() {
-			mbarSessionHidden = false;
-			lsRemove(MBAR_HIDE_KEY);
-			if (mbarReshowTimer) { window.clearTimeout(mbarReshowTimer); mbarReshowTimer = 0; }
+			lsRemove(MBAR_POP_KEY);
 			applyMbarVisibility();
 			updateStickyMbar();
 			syncSnav();
 		}
 		function toggleMbar() {
-			if (mbarIsHidden()) showMbar();
-			else hideMbar();
+			if (mbarPopupOn()) hideMbar();
+			else showMbar();
 		}
 		function mbarFlowBottom() {
 			if (!mbarEl) return 0;
@@ -2044,10 +2021,9 @@
 				wheelBtn.addEventListener('click', function () { setWheel(!wheelOn); });
 			}
 
-			/* 글 상단 메뉴바: 숨김 시간이 남아 있으면 시작부터 따라오는 팝업만 감추고(.is-mbar-off), 흐름 속 높이를 잰다 */
+			/* 글 상단 메뉴바: 팝업이 꺼져 있으면 시작부터 따라오는 팝업만 감추고(.is-mbar-off), 흐름 속 높이를 잰다 */
 			mbarSpaceHeight();
 			applyMbarVisibility();
-			scheduleMbarReshow();
 			var defaultMode = lsGet('vrs:mode') || cfg.readDefault;
 			setMode(defaultMode, false);
 			/* 글 상단 메뉴바 붙박이 기준(--vrs-hd-h·.is-stuck)을 바로 잡고, 글꼴·이미지 로딩이나
@@ -3092,6 +3068,7 @@
 		initTopBarOffset();
 		initPwa();
 		initListStyle();
+		initAdminPanel();
 		initCardSummary();
 		initListProgress();
 		initRecentRecord();
