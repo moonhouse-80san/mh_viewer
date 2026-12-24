@@ -73,6 +73,28 @@
 					endforeach;
 				endif;
 			endif;
+			/* v1.2.0: 분류 색상 — 라이믹스 분류 관리의 color 값을 읽어 탭·분류 배지·번호 배지에 쓴다.
+			   표시가 안 되는 값(빈 값·transparent)은 건너뛰고, 배경으로 쓸 때 글자색은 밝기로 검게/흰색을 고른다. */
+			$vrs_cat_color = array();
+			if (!empty($category_list) && is_array($category_list)):
+				foreach ($category_list as $vrs_cc):
+					$vrs_cc_col = isset($vrs_cc->color) ? trim((string)$vrs_cc->color) : '';
+					if ($vrs_cc_col !== '' && strtolower($vrs_cc_col) !== 'transparent'):
+						$vrs_cc_hex = ltrim($vrs_cc_col, '#');
+						if (strlen($vrs_cc_hex) === 3) $vrs_cc_hex = $vrs_cc_hex[0].$vrs_cc_hex[0].$vrs_cc_hex[1].$vrs_cc_hex[1].$vrs_cc_hex[2].$vrs_cc_hex[2];
+						$vrs_cc_fg = '#fff';
+						if (strlen($vrs_cc_hex) === 6 && ctype_xdigit($vrs_cc_hex)):
+							$vrs_cc_lum = 0.299*hexdec(substr($vrs_cc_hex,0,2)) + 0.587*hexdec(substr($vrs_cc_hex,2,2)) + 0.114*hexdec(substr($vrs_cc_hex,4,2));
+							if ($vrs_cc_lum > 150) $vrs_cc_fg = '#111';
+						endif;
+						$vrs_cat_color[(int)$vrs_cc->category_srl] = array('c' => $vrs_cc_col, 'fg' => $vrs_cc_fg);
+					endif;
+				endforeach;
+			endif;
+			/* v1.2.0: 목록에 분류 표시 — 스킨 설정 list_cate 가 N 이면 분류 배지를 감춘다 */
+			$vrs_list_cate_show = !(isset($mi->list_cate) && (string)$mi->list_cate === 'N');
+			/* v1.2.0: 목록에 글쓴이 출력 — 스킨 설정 list_author 가 N 이면 감춘다(기본 출력) */
+			$vrs_list_author_show = !(isset($mi->list_author) && (string)$mi->list_author === 'N');
 		}
 		<!--@if($vrs_is_manager && $mi->show_admin_panel == 'Y')-->
 		{@
@@ -87,9 +109,12 @@
 			$vrs_adm_args->isExtraVars = false;
 			$vrs_adm_out = DocumentModel::getDocumentList($vrs_adm_args, false, false);
 			$vrs_adm_list = ($vrs_adm_out->toBool() && is_array($vrs_adm_out->data)) ? $vrs_adm_out->data : array();
+			/* v1.1.4: 관리자 전용 글 묶음(아래 <details>)의 기본 상태 — 스킨 설정 admin_panel_open=Y 일 때만 펼쳐서 연다. 미설정(옛 저장본)·N 이면 접힘 */
+			$vrs_adm_open = (isset($mi->admin_panel_open) && (string)$mi->admin_panel_open === 'Y') ? ' open' : '';
 		}
 		<!-- v0.3.2: 관리자 전용 글 묶음은 <details>로 접었다 펼친다(기본 접힘) -->
-		<details class="vrs-admin" id="vrs-admin" cond="count($vrs_adm_list)">
+		<!-- v1.1.4: 스킨 설정 admin_panel_open=Y 이면 open 속성을 붙인다($vrs_adm_open). 태그 안에는 템플릿 조건 주석을 넣지 않는다(라이믹스가 태그를 '>' 에서 먼저 자름) -->
+		<details class="vrs-admin" id="vrs-admin" cond="count($vrs_adm_list)"{$vrs_adm_open}>
 			<summary class="vrs-admin-h">
 				<span class="vrs-i"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-lock"></use></svg></span>
 				<span class="vrs-admin-h-t">관리자 전용 글 <b>{count($vrs_adm_list)}</b></span>
@@ -99,7 +124,9 @@
 			<ul class="vrs-admin-list">
 				<!--@foreach($vrs_adm_list as $vrs_adoc)-->
 				<li class="vrs-admin-it" data-doc="{$vrs_adoc->document_srl}">
+					{@ $vrs_ad_csrl = (int)$vrs_adoc->get('category_srl'); $vrs_ad_cc = isset($vrs_cat_color[$vrs_ad_csrl]) ? $vrs_cat_color[$vrs_ad_csrl] : null; $vrs_ad_cat = ($vrs_ad_csrl && isset($category_list[$vrs_ad_csrl])) ? $category_list[$vrs_ad_csrl] : null; $vrs_ad_cate_attr = $vrs_ad_cc ? ' style="color:' . $vrs_ad_cc['c'] . '"' : ''; }
 					<span class="vrs-card-no" cond="isset($vrs_ep_no[$vrs_adoc->document_srl])">{$vrs_ep_no[$vrs_adoc->document_srl]}</span>
+					<span class="vrs-card-cate" cond="$vrs_list_cate_show && $vrs_ad_cat"{$vrs_ad_cate_attr}>{$vrs_ad_cat->title}</span>
 					<a class="vrs-admin-t" href="{getUrl('document_srl', $vrs_adoc->document_srl)}">{$vrs_adoc->getTitle(100)}</a>
 					<span class="vrs-admin-dt">
 						<span class="vrs-admin-d" title="등록일">{$vrs_adoc->getRegdate('Y.m.d H:i')}</span>
@@ -179,7 +206,8 @@
 		<nav class="vrs-tabs" cond="$module_info->use_category == 'Y' && is_array($category_list) && count($category_list)">
 			<a class="vrs-tab<!--@if(!$category)--> on<!--@end-->" href="{getUrl('category','','page','','document_srl','')}">전체</a>
 			<!--@foreach($category_list as $vrs_cat)-->
-			<a class="vrs-tab<!--@if($category == $vrs_cat->category_srl)--> on<!--@end-->" href="{getUrl('category', $vrs_cat->category_srl, 'page', '', 'document_srl', '')}" style="padding-left:{($vrs_cat->depth * 12) + 12}px">{$vrs_cat->title}</a>
+			{@ $vrs_tab_cc = isset($vrs_cat_color[(int)$vrs_cat->category_srl]) ? $vrs_cat_color[(int)$vrs_cat->category_srl] : null; $vrs_tab_style = 'padding-left:' . (($vrs_cat->depth * 12) + 12) . 'px'; if ($vrs_tab_cc) $vrs_tab_style .= ';--vrs-cat:' . $vrs_tab_cc['c']; }
+			<a class="vrs-tab<!--@if($category == $vrs_cat->category_srl)--> on<!--@end--><!--@if($vrs_tab_cc)--> has-cat<!--@end-->" href="{getUrl('category', $vrs_cat->category_srl, 'page', '', 'document_srl', '')}" style="{$vrs_tab_style}">{$vrs_cat->title}</a>
 			<!--@end-->
 		</nav>
 
@@ -208,9 +236,11 @@
 			<label class="vrs-card-chk" title="게시물관리에서 선택"><input type="checkbox" name="cart" value="{$document->document_srl}" onclick="doAddDocumentCart(this)"<!--@if($document->isCarted())--> checked="checked"<!--@end--> aria-label="이 글 선택" /></label>
 			<!--@end-->
 				<a class="vrs-card-a" href="{getUrl('document_srl', $document->document_srl, 'vrs_full', (string)Context::get('vrs_full') === '1' ? '1' : '')}">
-					<h2 class="vrs-card-t"><span class="vrs-card-no" cond="isset($vrs_ep_no[$document->document_srl])">{$vrs_ep_no[$document->document_srl]}</span>{$document->getTitle(140)}</h2>
+					{@ $vrs_cd_csrl = (int)$document->get('category_srl'); $vrs_cd_cc = isset($vrs_cat_color[$vrs_cd_csrl]) ? $vrs_cat_color[$vrs_cd_csrl] : null; $vrs_cd_cat = ($vrs_cd_csrl && isset($category_list[$vrs_cd_csrl])) ? $category_list[$vrs_cd_csrl] : null; $vrs_cate_attr = $vrs_cd_cc ? ' style="color:' . $vrs_cd_cc['c'] . '"' : ''; }
+					<h2 class="vrs-card-t"><span class="vrs-card-no" cond="isset($vrs_ep_no[$document->document_srl])">{$vrs_ep_no[$document->document_srl]}</span><span class="vrs-card-cate" cond="$vrs_list_cate_show && $vrs_cd_cat"{$vrs_cate_attr}>{$vrs_cd_cat->title}</span>{$document->getTitle(140)}</h2>
 					<p class="vrs-card-sum" cond="$document->getSummary(480)">{$document->getSummary(480)}</p>
 					<p class="vrs-card-m">
+						<span class="vrs-card-u" cond="$vrs_list_author_show && $document->getNickName()">{$document->getNickName()}</span>
 						<span class="vrs-card-d"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-clock"></use></svg>{$document->getRegdate('Y.m.d')}</span>
 						<span class="vrs-card-v" cond="$document->get('readed_count')"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-eye"></use></svg>{number_format($document->get('readed_count'))}</span>
 						<span class="vrs-card-c" cond="$document->getCommentCount()"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-comment"></use></svg>{$document->getCommentCount()}</span>

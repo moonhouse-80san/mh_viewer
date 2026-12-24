@@ -10,14 +10,21 @@
  *          텍스트 노드 하나에서 0곳이고 원문에 줄바꿈이 있으면 <br>·문단 경계를 가로지르는 여러 줄 매칭도 센다(v0.2.37)
  *          원문에 줄바꿈이 없으면 <br>·문단 경계에서 줄바꿈만 빠진 원문으로 보고 이어 붙여 찾는다(v0.2.39)
  *          → { ok, srl, results:[{id,t,edit,count,status(single|multi|not_found|invalid)}] }
- *   POST { action:"apply", srl, items:[{id,t,edit}], allow_all:true|false }
+ *   POST { action:"apply", srl, items:[{id,t,edit,only_line?,only_index?}], allow_all:true|false }
  *        : count 1 → 그 1곳 치환 · count>1 → allow_all 이 true 일 때만 모두 치환
- *          실제로 바뀐 게 있으면 원본을 files/vrs_memo/backups/<srl>-<Ymd-His>.html 에 백업하고
+ *          v1.1.1: edit 이 빈 문자열이면 원문을 지운다(빈 문자열로 치환).
+ *          v1.1.1: only_line(또는 only_index) 이 오면 여러 곳 중 그 한 곳만 바꾼다 —
+ *                  only_line 은 그 줄과 같은 줄의 일치(없으면 가장 가까운 줄)를 고른다.
+ *          실제로 바뀐 게 있으면 원본을 files/vrs_memo/backups/<srl>-<Ymd-His>.html 에 백업하고,
+ *          되돌리기(undo)용 직전 스냅샷(files/vrs_memo/<해시>.prev.html)을 남긴 뒤
  *          documents 테이블의 content (와 last_update)만 바꾼다(다른 열은 건드리지 않는다)
- *          → { ok, srl, changed, results:[{id,t,edit,count,replaced,status}], backup, sha1_before, sha1_after }
+ *          → { ok, srl, changed, results:[{id,t,edit,count,replaced,status,line?}], backup, sha1_before, sha1_after }
+ *   POST { action:"undo", srl }                      : v1.1.1 직전 수정 스냅샷(적용 직전 본문)으로 되돌린다
+ *   POST { action:"restore", srl, name }             : v1.1.1 백업 파일 하나의 본문으로 되돌린다(지금 본문은 백업에 남김)
+ *   check 결과에는 항목마다 lines:[몇째 줄, …] 가 붙는다(v1.1.1). GET 응답에는 can_undo·undo_at 이 붙는다.
  *
  * 항목: id · loc(위치: 회차명 + 몇째 줄, 최대 300자) · t(원문, 최대 10,000자)
- *       · edit(수정글, 최대 10,000자) · at(시각, unix)
+ *       · edit(수정글, 최대 10,000자) · at(시각, unix) · del(0|1, v1.1.1 — 수정글을 비워 원문을 지우는 항목)
  * v0.2.31 형식(loc·edit 없는 항목)도 그대로 읽어 빈 문자열로 채운다.
  *
  * 최고관리자 또는 그 글이 있는 게시판의 관리자만 읽고 쓸 수 있다(아니면 401/403).
@@ -32,6 +39,15 @@
  *   POST { action:"backup_purge", srl, days }          : (최고관리자) 모든 글의 days 일 지난 백업 삭제
  *   apply 는 check 때 받은 sha1 을 함께 보내야 하며, 그 사이 본문이 바뀌었으면 409 로 멈춘다.
  *   apply 에 성공하면 이 글의 백업은 최근 30개만 남긴다.
+ *
+ * v1.1.2 추가 — 게시판 공통 노트(글 하나가 아니라 게시판 하나에 붙는 자유 노트)
+ *   POST { action:"notes_get", srl }                       : 그 글이 있는 게시판의 노트
+ *        → { ok, srl, module_srl, updated, next_no, notes:[{id,no,title,body,at,updated}] }
+ *   POST { action:"notes_save", srl, notes:[...], next_no? } : 검증·정리 후 저장하고 저장된 notes·next_no 반환
+ *   클라이언트가 보낸 module_srl 은 쓰지 않고 srl 로 조회한 문서의 실제 module_srl 을 쓴다.
+ *   파일: files/vrs_memo/notes_<해시>.json (DB 스키마 변경 없음, 기존 .htaccess 로 웹 차단)
+ *   no(번호): 양의 정수면 유지하고, 없거나 잘못됐거나 겹치면 next_no 이상의 빈 번호를 차례로 준다.
+ *   next_no 는 줄어들지 않는다 — 노트를 지워도 그 번호를 다시 쓰지 않는다.
  */
 
 require dirname(__DIR__, 4) . '/common/autoload.php';
@@ -94,7 +110,7 @@ function vrs_memo_clean_items($items_in)
 		}
 		$seen[$id] = true;
 		$at = (isset($it['at']) && is_numeric($it['at']) && (int)$it['at'] > 0) ? (int)$it['at'] : $now;
-		$out[] = array('id' => $id, 'loc' => $loc, 't' => $t, 'edit' => $edit, 'at' => $at);
+		$out[] = array('id' => $id, 'loc' => $loc, 't' => $t, 'edit' => $edit, 'at' => $at, 'del' => (!empty($it['del'])) ? 1 : 0);
 	}
 	return $out;
 }
@@ -597,76 +613,424 @@ function vrs_memo_joined_replace($content, $needle, $repl, &$changed)
 /* 본문 HTML 전체에서 원문이 나오는 곳 수 (태그·주석·script/style 제외) */
 function vrs_memo_content_count($content, $needle)
 {
-	$parts = vrs_memo_html_split($content);
-	$count = 0;
-	$skip = 0;
-	foreach ($parts as $i => $part)
-	{
-		if ($i % 2 === 1)
-		{
-			vrs_memo_html_tag_skip($part, $skip);
-			continue;
-		}
-		if ($skip > 0 || $part === '') continue;
-		$count += vrs_memo_text_count($part, $needle);
-	}
-	/* 1단계(텍스트 노드 하나)에서 0곳일 때:
-	   원문에 줄바꿈이 있으면 여러 줄 매칭(v0.2.37), 없으면 <br>·문단 경계에서 줄바꿈만 빠진 원문으로 보고 이어 붙여 찾는다(v0.2.39) */
-	if ($count === 0)
-	{
-		$mm = array();
-		if (strpos($needle, "\n") !== false || strpos($needle, "\r") !== false)
-		{
-			$count = vrs_memo_multiline_matches($content, $needle, $mm);
-		}
-		else
-		{
-			$count = vrs_memo_joined_matches($content, $needle, $mm);
-		}
-	}
-	return $count;
+	$matches = array();
+	return vrs_memo_find_matches($content, $needle, $matches);
 }
 
-/* 본문 HTML 전체에서 원문을 수정글 HTML 로 바꾼다. 실제로 바꾼 수를 돌려준다. */
+/* 본문 HTML 전체에서 원문을 수정글 HTML 로 바꾼다(모든 곳). 실제로 바꾼 수를 돌려준다. */
 function vrs_memo_content_replace($content, $needle, $repl, &$changed)
 {
 	$changed = 0;
+	$matches = array();
+	if (vrs_memo_find_matches($content, $needle, $matches) < 1) return $content;
+	return vrs_memo_matches_replace($content, $matches, $repl, $changed);
+}
+
+/* ------------------------------------------------------------------ 일치 위치·줄 번호·한 곳만 치환 (v1.1.1)
+ * check·apply 가 "몇 곳인지" 뿐 아니라 "각각 몇째 줄인지"를 알려 주고, 여러 곳 중 한 곳만
+ * 골라 반영(지금 부분만 수정)할 수 있도록 모든 일치를 전역 바이트 [start,end) 로 나열한다.
+ * 줄 번호는 뷰어(js/memo.js 의 buildLineMap)와 같은 규칙으로 본문 HTML 을 펴서 센다:
+ *   <br> → 줄바꿈 · 블록(p·div·li …) 경계 → 줄바꿈 · 빈 줄은 세지 않음 · script/style·view_copy 제외. */
+
+/* 1단계: 텍스트 노드 하나 안에서 원문이 나오는 모든 곳 */
+function vrs_memo_stage1_matches($content, $needle, &$matches)
+{
+	$matches = array();
+	$nlen = strlen($needle);
+	if ($nlen < 1) return 0;
 	$parts = vrs_memo_html_split($content);
 	$skip = 0;
+	$off = 0;
 	foreach ($parts as $i => $part)
 	{
+		$plen = strlen($part);
 		if ($i % 2 === 1)
 		{
 			vrs_memo_html_tag_skip($part, $skip);
+			$off += $plen;
 			continue;
 		}
-		if ($skip > 0 || $part === '') continue;
-		$c = 0;
-		$new = vrs_memo_text_replace($part, $needle, $repl, $c);
-		if ($c > 0)
+		if ($skip === 0 && $part !== '')
 		{
-			$parts[$i] = $new;
-			$changed += $c;
+			$map = array();
+			$dec = vrs_memo_html_decode($part, $map);
+			$dlen = strlen($dec);
+			$pos = 0;
+			$cut = 0;
+			while ($pos < $dlen && ($p = strpos($dec, $needle, $pos)) !== false)
+			{
+				$end = $p + $nlen;
+				if (!isset($map[$p], $map[$end]))
+				{
+					$pos = $end;
+					continue;
+				}
+				$rs = $map[$p];
+				$re = $map[$end];
+				if ($rs < $cut)
+				{
+					$pos = $end;
+					continue;
+				}
+				$matches[] = array('start' => $off + $rs, 'end' => $off + $re);
+				$cut = $re;
+				$pos = $end;
+			}
+		}
+		$off += $plen;
+	}
+	return count($matches);
+}
+
+/* 모든 일치 나열: 텍스트 노드 하나(1단계) → 0곳이면 여러 줄(2단계) 또는 줄바꿈 없는 이어 붙이기(3단계) */
+function vrs_memo_find_matches($content, $needle, &$matches)
+{
+	$n = vrs_memo_stage1_matches($content, $needle, $matches);
+	if ($n < 1)
+	{
+		if (strpos($needle, "\n") !== false || strpos($needle, "\r") !== false)
+		{
+			$n = vrs_memo_multiline_matches($content, $needle, $matches);
+		}
+		else
+		{
+			$n = vrs_memo_joined_matches($content, $needle, $matches);
 		}
 	}
-	if ($changed > 0) return implode('', $parts);
-	/* 1단계에서 0곳이면: 줄바꿈이 포함된 원문은 여러 줄 매칭(v0.2.37),
-	   줄바꿈이 없는 원문은 줄바꿈만 빠진 것으로 보고 이어 붙여 찾는다(v0.2.39) */
-	$mc = 0;
-	if (strpos($needle, "\n") !== false || strpos($needle, "\r") !== false)
+	return $n;
+}
+
+/* 줄 번호용 텍스트 펴기 — vrs_memo_html_decode 와 달리 원문 줄바꿈(\n)은 그대로 둔다(화면의 nodeValue 처럼) */
+function vrs_memo_flat_decode($raw, &$map)
+{
+	$dec = '';
+	$map = array();
+	$n = strlen($raw);
+	$i = 0;
+	while ($i < $n)
 	{
-		$out = vrs_memo_multiline_replace($content, $needle, $repl, $mc);
+		$map[strlen($dec)] = $i;
+		$c = $raw[$i];
+		if ($c === '&' && preg_match('/\G&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);/', $raw, $m, 0, $i))
+		{
+			$ent = $m[0];
+			$d = html_entity_decode($ent, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+			$dec .= ($d === '' || $d === "\xC2\xA0") ? ' ' : $d;
+			$i += strlen($ent);
+			continue;
+		}
+		$b = ord($c);
+		$len = 1;
+		if ($b >= 0xF0) $len = 4;
+		elseif ($b >= 0xE0) $len = 3;
+		elseif ($b >= 0xC0) $len = 2;
+		$ch = substr($raw, $i, $len);
+		if ($ch === "\r")
+		{
+			$i += $len;
+			if ($i < $n && $raw[$i] === "\n") $i++;
+			$dec .= "\n";
+			continue;
+		}
+		if ($ch === "\xC2\xA0" || $ch === "\t") $ch = ' ';
+		$dec .= $ch;
+		$i += $len;
 	}
-	else
+	$map[strlen($dec)] = $n;
+	return $dec;
+}
+
+/* 본문 HTML 을 뷰어(buildLineMap)처럼 펴서 본문 바이트 위치 → 줄 번호를 찾을 수 있게 한다 */
+function vrs_memo_line_model($content)
+{
+	static $cache = array();
+	$key = sha1($content) . ':' . strlen($content);
+	if (isset($cache[$key])) return $cache[$key];
+
+	$parts = vrs_memo_html_split($content);
+	$flat = '';
+	$segs = array();
+	$skip = array();
+	$off = 0;
+	$BLOCK = array('P' => 1, 'DIV' => 1, 'LI' => 1, 'UL' => 1, 'OL' => 1, 'DL' => 1, 'DT' => 1, 'DD' => 1, 'H1' => 1, 'H2' => 1, 'H3' => 1, 'H4' => 1, 'H5' => 1, 'H6' => 1, 'BLOCKQUOTE' => 1, 'PRE' => 1, 'SECTION' => 1, 'ARTICLE' => 1, 'HEADER' => 1, 'FOOTER' => 1, 'ASIDE' => 1, 'TABLE' => 1, 'TBODY' => 1, 'THEAD' => 1, 'TFOOT' => 1, 'TR' => 1, 'TD' => 1, 'TH' => 1, 'FIGURE' => 1, 'FIGCAPTION' => 1, 'HR' => 1, 'ADDRESS' => 1);
+	$VOID = array('BR' => 1, 'HR' => 1, 'IMG' => 1, 'INPUT' => 1, 'META' => 1, 'LINK' => 1, 'AREA' => 1, 'BASE' => 1, 'COL' => 1, 'EMBED' => 1, 'SOURCE' => 1, 'TRACK' => 1, 'WBR' => 1);
+	$KEEP = array('SCRIPT' => 1, 'STYLE' => 1, 'NOSCRIPT' => 1, 'TEMPLATE' => 1);
+	$nparts = count($parts);
+	for ($i = 0; $i < $nparts; $i++)
 	{
-		$out = vrs_memo_joined_replace($content, $needle, $repl, $mc);
+		$part = $parts[$i];
+		$plen = strlen($part);
+		if ($i % 2 === 1)
+		{
+			if ($part !== '' && strncmp($part, '<!--', 4) !== 0
+				&& preg_match('/^<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9:-]*)([^>]*)>$/', $part, $m))
+			{
+				$isClose = ($m[1] === '/');
+				$name = strtoupper($m[2]);
+				$attrs = $m[3];
+				$selfClose = (@substr(rtrim($part), -2) === '/>') || isset($VOID[$name]);
+				$ns = count($skip);
+				if ($ns > 0)
+				{
+					$top = $ns - 1;
+					if ($isClose && $skip[$top]['tag'] === $name)
+					{
+						$skip[$top]['depth']--;
+						if ($skip[$top]['depth'] <= 0) array_pop($skip);
+					}
+					elseif (!$isClose && !$selfClose && $skip[$top]['tag'] === $name)
+					{
+						$skip[$top]['depth']++;
+					}
+				}
+				elseif (!$isClose)
+				{
+					$isSkip = isset($KEEP[$name]);
+					if (!$isSkip && preg_match('/\bclass\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/i', $attrs, $cm))
+					{
+						$cls = (isset($cm[1]) && $cm[1] !== '') ? $cm[1] : ((isset($cm[2]) && $cm[2] !== '') ? $cm[2] : (isset($cm[3]) ? $cm[3] : ''));
+						if (preg_match('/(^|\s)(view_copy|vrs-memo-skip)(\s|$)/', $cls)) $isSkip = true;
+					}
+					if ($isSkip)
+					{
+						if (!$selfClose) $skip[] = array('tag' => $name, 'depth' => 1);
+					}
+					elseif ($name === 'BR')
+					{
+						$flat .= "\n";
+					}
+					elseif (isset($BLOCK[$name]))
+					{
+						if ($flat !== '' && substr($flat, -1) !== "\n") $flat .= "\n";
+					}
+				}
+				else
+				{
+					if (count($skip) === 0 && isset($BLOCK[$name]))
+					{
+						if ($flat !== '' && substr($flat, -1) !== "\n") $flat .= "\n";
+					}
+				}
+			}
+			$off += $plen;
+			continue;
+		}
+		if ($part !== '' && count($skip) === 0)
+		{
+			$map = array();
+			$dec = vrs_memo_flat_decode($part, $map);
+			$inv = array();
+			foreach ($map as $dp => $rp)
+			{
+				$inv[$rp] = $dp;
+			}
+			$segs[] = array('start' => $off, 'len' => $plen, 'flat' => strlen($flat), 'inv' => $inv);
+			$flat .= $dec;
+		}
+		$off += $plen;
 	}
-	if ($mc > 0)
+
+	/* 빈 줄을 뺀 줄 번호 — js/memo.js buildLineMap 과 같은 규칙 */
+	$ranges = array();
+	$n = strlen($flat);
+	$lineNo = 0;
+	$i = 0;
+	while ($i < $n)
 	{
-		$changed = $mc;
-		return $out;
+		$j = strpos($flat, "\n", $i);
+		if ($j === false) $j = $n;
+		$seg = str_replace("\xC2\xA0", ' ', substr($flat, $i, $j - $i));
+		$norm = preg_replace('/^[\s\p{Z}\x{FEFF}]+|[\s\p{Z}\x{FEFF}]+$/u', '', $seg);
+		if ($norm === null) $norm = trim($seg);
+		if ($norm !== '')
+		{
+			$lineNo++;
+			$ranges[] = array($i, $j, $lineNo);
+		}
+		$i = $j + 1;
 	}
-	return implode('', $parts);
+	$model = array('flat' => $flat, 'segs' => $segs, 'ranges' => $ranges, 'lines' => $lineNo);
+	$cache[$key] = $model;
+	return $model;
+}
+
+/* 본문 바이트 위치가 몇째 줄인지 (빈 줄은 세지 않는다. 찾지 못하면 0) */
+function vrs_memo_offset_line($model, $offset)
+{
+	foreach ($model['segs'] as $sg)
+	{
+		if ($offset >= $sg['start'] && $offset < $sg['start'] + $sg['len'])
+		{
+			$r = $offset - $sg['start'];
+			if (!isset($sg['inv'][$r])) return 0;
+			$f = $sg['flat'] + $sg['inv'][$r];
+			foreach ($model['ranges'] as $rg)
+			{
+				if ($rg[0] > $f) break;
+				if ($f >= $rg[0] && $f <= $rg[1]) return $rg[2];
+			}
+			return 0;
+		}
+	}
+	return 0;
+}
+
+/* 일치들 각각이 시작하는 줄 번호 */
+function vrs_memo_match_lines($content, $matches)
+{
+	$out = array();
+	if (!count($matches)) return $out;
+	$model = vrs_memo_line_model($content);
+	foreach ($matches as $m)
+	{
+		$out[] = vrs_memo_offset_line($model, $m['start']);
+	}
+	return $out;
+}
+
+/* 직전 수정 스냅샷(undo) 파일 — 게시글마다 files/vrs_memo/<해시>.prev.html (추측 불가 이름) */
+function vrs_memo_prev_file($srl)
+{
+	return vrs_memo_dir() . '/' . vrs_hash_name('memo_prev', $srl) . '.html';
+}
+
+function vrs_memo_write_prev($srl, $content)
+{
+	$dir = vrs_memo_dir();
+	if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir))
+	{
+		return false;
+	}
+	vrs_memo_ensure_deny($dir);
+	$path = vrs_memo_prev_file($srl);
+	$tmp = $path . '.' . getmypid() . '.tmp';
+	if (@file_put_contents($tmp, $content) === false)
+	{
+		return false;
+	}
+	@chmod($tmp, 0644);
+	if (!@rename($tmp, $path))
+	{
+		@unlink($tmp);
+		return false;
+	}
+	return true;
+}
+
+/* check: 항목마다 일치 수(status single|multi|not_found|invalid)와 줄 번호(lines)를 results 에 담는다.
+   v1.1.1: 수정글이 빈 문자열이어도 유효하다 — 선택 문자를 지우는(빈 문자열로 바꾸는) 항목으로 본다. */
+function vrs_memo_check_items($content, $items_in, &$results)
+{
+	$results = array();
+	foreach (vrs_memo_clean_apply_items($items_in) as $it)
+	{
+		$t = $it['t'];
+		$edit = $it['edit'];
+		if (trim($t) === '' || $t === $edit)
+		{
+			$results[] = array('id' => $it['id'], 't' => $t, 'edit' => $edit, 'count' => 0, 'status' => 'invalid', 'lines' => array());
+			continue;
+		}
+		$matches = array();
+		$count = vrs_memo_find_matches($content, $t, $matches);
+		$status = ($count === 0) ? 'not_found' : (($count === 1) ? 'single' : 'multi');
+		$lines = ($count > 0) ? vrs_memo_match_lines($content, $matches) : array();
+		$results[] = array('id' => $it['id'], 't' => $t, 'edit' => $edit, 'count' => $count, 'status' => $status, 'lines' => $lines);
+	}
+	return count($results);
+}
+
+/* apply: 항목들을 차례로 본문($content, 참조)에 반영하고 results·changed(바꾼 곳 수 합)를 채운다.
+   - count 1 → 그 한 곳을 바꾼다(status single)
+   - count > 1 + only_line(같은 줄, 없으면 가장 가까운 줄) 또는 only_index → 그 한 곳만(status only, line)
+   - count > 1 + allow_all → 모두 바꾼다(status all)
+   - count > 1 + 둘 다 아님 → 바꾸지 않는다(status multi)
+   v1.1.1: edit 이 빈 문자열이면 원문을 빈 문자열로 바꾼다(삭제). */
+function vrs_memo_apply_items(&$content, $items_in, $allow_all, &$results, &$changed)
+{
+	$results = array();
+	$changed = 0;
+	foreach (vrs_memo_clean_apply_items($items_in) as $it)
+	{
+		$t = $it['t'];
+		$edit = $it['edit'];
+		/* v1.1.1: 수정글이 빈 문자열이어도 된다 — 원문을 빈칸으로 지운다 */
+		if (trim($t) === '' || $t === $edit)
+		{
+			$results[] = array('id' => $it['id'], 't' => $t, 'edit' => $edit, 'count' => 0, 'replaced' => 0, 'status' => 'invalid');
+			continue;
+		}
+		$matches = array();
+		$count = vrs_memo_find_matches($content, $t, $matches);
+		if ($count === 0)
+		{
+			$results[] = array('id' => $it['id'], 't' => $t, 'edit' => $edit, 'count' => 0, 'replaced' => 0, 'status' => 'not_found');
+			continue;
+		}
+		$repl = vrs_memo_edit_to_html($edit);
+		$only_line = isset($it['only_line']) ? (int)$it['only_line'] : 0;
+		$only_index = isset($it['only_index']) ? (int)$it['only_index'] : -1;
+		$did = 0;
+		$new = null;
+		$status = '';
+		$line_used = 0;
+		/* v1.1.1: 여러 곳 일치할 때 only_line(기록한 줄과 같은 줄, 없으면 가장 가까운 줄) 또는 only_index 한 곳만 */
+		if ($count > 1 && ($only_line > 0 || ($only_index >= 0 && $only_index < $count)))
+		{
+			$lines = vrs_memo_match_lines($content, $matches);
+			$pick = -1;
+			if ($only_line > 0)
+			{
+				$best = -1;
+				$bd = PHP_INT_MAX;
+				for ($mi = 0; $mi < $count; $mi++)
+				{
+					$ln = (int)$lines[$mi];
+					if ($ln === $only_line)
+					{
+						$pick = $mi;
+						break;
+					}
+					if ($ln > 0)
+					{
+						$d = abs($ln - $only_line);
+						if ($d < $bd)
+						{
+							$bd = $d;
+							$best = $mi;
+						}
+					}
+				}
+				if ($pick < 0) $pick = $best;
+			}
+			if ($pick < 0 && $only_index >= 0 && $only_index < $count) $pick = $only_index;
+			if ($pick >= 0)
+			{
+				$new = vrs_memo_matches_replace($content, array($matches[$pick]), $repl, $did);
+				$status = 'only';
+				$line_used = (int)$lines[$pick];
+			}
+		}
+		if ($status === '')
+		{
+			if ($count > 1 && !$allow_all)
+			{
+				$results[] = array('id' => $it['id'], 't' => $t, 'edit' => $edit, 'count' => $count, 'replaced' => 0, 'status' => 'multi');
+				continue;
+			}
+			$new = vrs_memo_matches_replace($content, $matches, $repl, $did);
+			$status = ($count === 1) ? 'single' : 'all';
+		}
+		if ($did > 0 && $new !== null)
+		{
+			$content = $new;
+			$changed += $did;
+		}
+		$res = array('id' => $it['id'], 't' => $t, 'edit' => $edit, 'count' => $count, 'replaced' => $did, 'status' => $status);
+		if ($status === 'only') $res['line'] = $line_used;
+		$results[] = $res;
+	}
+	return $changed;
 }
 
 /* 수정글(사용자가 textarea 에 쓴 보통 글)을 텍스트 노드에 넣을 HTML 조각으로 바꾼다 */
@@ -676,7 +1040,7 @@ function vrs_memo_edit_to_html($edit)
 	return preg_replace("/\r\n|\r|\n/", '<br>', $html);
 }
 
-/* check·apply 로 받은 items 정리 ({id, t, edit}) */
+/* check·apply 로 받은 items 정리 ({id, t, edit, only_line?, only_index?}) */
 function vrs_memo_clean_apply_items($items_in)
 {
 	$out = array();
@@ -686,7 +1050,16 @@ function vrs_memo_clean_apply_items($items_in)
 		$id = (isset($it['id']) && is_string($it['id'])) ? substr(preg_replace('/[^a-zA-Z0-9_-]/', '', $it['id']), 0, 40) : '';
 		$t = (isset($it['t']) && is_string($it['t'])) ? vrs_memo_cut($it['t'], VRS_MEMO_MAX_CHARS) : '';
 		$edit = (isset($it['edit']) && is_string($it['edit'])) ? vrs_memo_cut($it['edit'], VRS_MEMO_MAX_CHARS) : '';
-		$out[] = array('id' => $id, 't' => $t, 'edit' => $edit);
+		$one = array('id' => $id, 't' => $t, 'edit' => $edit);
+		if (isset($it['only_line']) && is_numeric($it['only_line']) && (int)$it['only_line'] > 0)
+		{
+			$one['only_line'] = (int)$it['only_line'];
+		}
+		if (isset($it['only_index']) && is_numeric($it['only_index']) && (int)$it['only_index'] >= 0)
+		{
+			$one['only_index'] = (int)$it['only_index'];
+		}
+		$out[] = $one;
 	}
 	return $out;
 }
@@ -815,6 +1188,160 @@ function vrs_memo_backup_purge($days)
 	return array($deleted, $bytes);
 }
 
+
+/* ------------------------------------------------------------------ 게시판 공통 노트 (v1.1.2)
+ * 게시글 하나가 아니라 게시판(module_srl) 하나에 붙는 자유 노트.
+ * 파일은 files/vrs_memo/notes_<해시>.json 하나(기존 .htaccess 로 웹 차단).
+ * 항목: { id, no(1부터), title(최대 200자), body(최대 20,000자), at, updated }
+ * 번호(no)는 겹치거나 비면 next_no 이상의 빈 번호를 차례로 준다. next_no 는 줄어들지 않는다. */
+
+define('VRS_NOTES_MAX_ITEMS', 100);
+define('VRS_NOTES_MAX_TITLE', 200);
+define('VRS_NOTES_MAX_BODY', 20000);
+define('VRS_NOTES_MAX_NO', 999999);
+
+function vrs_notes_file($module_srl)
+{
+	return vrs_memo_dir() . '/notes_' . vrs_hash_name('notes', (int)$module_srl) . '.json';
+}
+
+/* 양의 정수 하나만 받는다. 아니면 0 */
+function vrs_notes_pos_int($v)
+{
+	if (is_int($v))
+	{
+		return $v;
+	}
+	if (is_float($v) && floor($v) === $v)
+	{
+		return (int)$v;
+	}
+	if (is_string($v) && preg_match('/^\s*\d+\s*$/', $v))
+	{
+		return (int)trim($v);
+	}
+	return 0;
+}
+
+/* 노트 배열 정리 — id·title·body·at·updated·no 를 맞추고, 번호가 없거나 잘못됐거나 겹치면 빈 번호를 준다.
+   $next_no_in 은 이미 써서 다시 쓰면 안 되는 첫 번호(저장된 next_no)다. $next_no_out 에 다음에 쓸 번호를 돌려준다. */
+function vrs_notes_clean($notes_in, $next_no_in = 0, &$next_no_out = null)
+{
+	$now = time();
+	$seen_id = array();
+	$used_no = array();
+	$rows = array();
+	$max_no = 0;
+	if (is_array($notes_in))
+	{
+		foreach ($notes_in as $it)
+		{
+			if (!is_array($it))
+			{
+				continue;
+			}
+			$id = (isset($it['id']) && is_string($it['id'])) ? substr(preg_replace('/[^a-zA-Z0-9_-]/', '', $it['id']), 0, 40) : '';
+			while ($id === '' || isset($seen_id[$id]))
+			{
+				$id = 'n' . base_convert((string)$now, 10, 36) . bin2hex(random_bytes(3));
+			}
+			$seen_id[$id] = true;
+			$title = (isset($it['title']) && is_string($it['title'])) ? vrs_memo_cut($it['title'], VRS_NOTES_MAX_TITLE) : '';
+			$body = (isset($it['body']) && is_string($it['body'])) ? vrs_memo_cut($it['body'], VRS_NOTES_MAX_BODY) : '';
+			$at = (isset($it['at']) && is_numeric($it['at']) && (int)$it['at'] > 0) ? (int)$it['at'] : $now;
+			$updated = (isset($it['updated']) && is_numeric($it['updated']) && (int)$it['updated'] > 0) ? (int)$it['updated'] : $at;
+			$no = isset($it['no']) ? vrs_notes_pos_int($it['no']) : 0;
+			if ($no > 0 && $no <= VRS_NOTES_MAX_NO && !isset($used_no[$no]))
+			{
+				$used_no[$no] = true;
+				if ($no > $max_no) $max_no = $no;
+			}
+			else
+			{
+				$no = 0;   /* 다음 차례에 빈 번호를 준다 */
+			}
+			$rows[] = array('id' => $id, 'no' => $no, 'title' => $title, 'body' => $body, 'at' => $at, 'updated' => $updated);
+		}
+	}
+	$next = max(1, (int)$next_no_in, $max_no + 1);
+	$out = array();
+	foreach ($rows as $r)
+	{
+		if ($r['no'] <= 0)
+		{
+			$r['no'] = $next;
+			$next++;
+		}
+		$out[] = $r;
+	}
+	$next_no_out = $next;
+	return $out;
+}
+
+/* 노트 파일 읽기 → array(notes, updated, next_no) */
+function vrs_notes_read($module_srl)
+{
+	$file = vrs_notes_file($module_srl);
+	$updated = 0;
+	$notes = array();
+	$next_no = 1;
+	if (is_file($file))
+	{
+		$raw = @file_get_contents($file);
+		if ($raw !== false && $raw !== '')
+		{
+			$saved = json_decode($raw, true);
+			if (is_array($saved))
+			{
+				$updated = (int)($saved['updated'] ?? 0);
+				$stored_next = (int)($saved['next_no'] ?? 0);
+				if (isset($saved['notes']) && is_array($saved['notes']))
+				{
+					$clean_next = 0;
+					$notes = vrs_notes_clean($saved['notes'], $stored_next, $clean_next);
+					$next_no = $clean_next;
+				}
+				else
+				{
+					$next_no = max(1, $stored_next);
+				}
+			}
+		}
+	}
+	return array('notes' => $notes, 'updated' => $updated, 'next_no' => $next_no);
+}
+
+/* 노트 파일 저장(원자적: 임시 파일 → rename) */
+function vrs_notes_write($module_srl, $notes, $next_no, $updated = 0)
+{
+	$dir = vrs_memo_dir();
+	if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir))
+	{
+		return false;
+	}
+	vrs_memo_ensure_deny($dir);
+	$file = vrs_notes_file($module_srl);
+	$data = array(
+		'module_srl' => (int)$module_srl,
+		'updated' => ($updated > 0 ? (int)$updated : time()),
+		'next_no' => (int)$next_no,
+		'notes' => $notes,
+	);
+	$tmp = $file . '.' . getmypid() . '.tmp';
+	$written = @file_put_contents($tmp, json_encode($data, JSON_UNESCAPED_UNICODE));
+	if ($written === false)
+	{
+		return false;
+	}
+	@chmod($tmp, 0644);
+	if (!@rename($tmp, $file))
+	{
+		@unlink($tmp);
+		return false;
+	}
+	return true;
+}
+
 $logged_info = Context::get('logged_info');
 if (!$logged_info || empty($logged_info->member_srl))
 {
@@ -845,7 +1372,7 @@ if ($method === 'POST')
 	{
 		$action = $input['action'];
 	}
-	if (!in_array($action, array('save', 'check', 'apply', 'backups', 'backup_delete', 'backup_clear', 'backup_prune', 'backup_purge'), true))
+	if (!in_array($action, array('save', 'check', 'apply', 'undo', 'restore', 'backups', 'backup_delete', 'backup_clear', 'backup_prune', 'backup_purge', 'notes_get', 'notes_save'), true))
 	{
 		vrs_memo_json(array('ok' => false, 'message' => '알 수 없는 요청입니다.'), 400);
 	}
@@ -892,6 +1419,78 @@ if (!is_file($file) && is_file($dir . '/' . $srl . '.json'))
 	@rename($dir . '/' . $srl . '.json', $file);
 }
 
+/* ---------------------------------------------------- 게시판 공통 노트 (v1.1.2) */
+if ($method === 'POST' && ($action === 'notes_get' || $action === 'notes_save'))
+{
+	/* 클라이언트가 보낸 module_srl 은 믿지 않는다 — srl 로 조회한 문서의 실제 게시판 번호를 쓴다 */
+	$notes_module_srl = (int)$oDocument->get('module_srl');
+	if ($notes_module_srl <= 0)
+	{
+		vrs_memo_json(array('ok' => false, 'message' => '게시판 정보를 찾을 수 없습니다.'), 404);
+	}
+	$notes_file = vrs_notes_file($notes_module_srl);
+	if ($action === 'notes_save')
+	{
+		/* 잠금 파일을 같은 폴더에 만들 수 있게 먼저 폴더를 준비한다 */
+		$notes_dir = vrs_memo_dir();
+		if (!is_dir($notes_dir) && !@mkdir($notes_dir, 0755, true) && !is_dir($notes_dir))
+		{
+			vrs_memo_json(array('ok' => false, 'message' => '저장 폴더를 만들지 못했습니다.'), 500);
+		}
+		vrs_memo_ensure_deny($notes_dir);
+	}
+
+	if ($action === 'notes_get')
+	{
+		$state = vrs_with_lock($notes_file, function () use ($notes_module_srl) {
+			return vrs_notes_read($notes_module_srl);
+		});
+		vrs_memo_json(array(
+			'ok' => true,
+			'srl' => $srl,
+			'module_srl' => $notes_module_srl,
+			'updated' => $state['updated'],
+			'next_no' => $state['next_no'],
+			'notes' => $state['notes'],
+		));
+	}
+
+	$notes_in = (isset($input['notes']) && is_array($input['notes'])) ? $input['notes'] : null;
+	if ($notes_in === null)
+	{
+		vrs_memo_json(array('ok' => false, 'message' => '노트 항목이 올바르지 않습니다.'), 400);
+	}
+	if (count($notes_in) > VRS_NOTES_MAX_ITEMS)
+	{
+		vrs_memo_json(array('ok' => false, 'message' => '노트는 최대 ' . VRS_NOTES_MAX_ITEMS . '개까지 저장할 수 있습니다.'), 400);
+	}
+	$client_next = (isset($input['next_no']) && is_numeric($input['next_no']) && (int)$input['next_no'] > 0) ? (int)$input['next_no'] : 0;
+	$saved = vrs_with_lock($notes_file, function () use ($notes_module_srl, $notes_in, $client_next) {
+		$cur = vrs_notes_read($notes_module_srl);
+		$floor = max((int)$cur['next_no'], (int)$client_next);
+		$clean_next = 0;
+		$notes = vrs_notes_clean($notes_in, $floor, $clean_next);
+		$now = time();
+		if (!vrs_notes_write($notes_module_srl, $notes, $clean_next, $now))
+		{
+			return null;
+		}
+		return array('notes' => $notes, 'next_no' => $clean_next, 'updated' => $now);
+	});
+	if ($saved === null)
+	{
+		vrs_memo_json(array('ok' => false, 'message' => '저장하지 못했습니다.'), 500);
+	}
+	vrs_memo_json(array(
+		'ok' => true,
+		'srl' => $srl,
+		'module_srl' => $notes_module_srl,
+		'updated' => $saved['updated'],
+		'next_no' => $saved['next_no'],
+		'notes' => $saved['notes'],
+	));
+}
+
 /* ---------------------------------------------------- 백업 파일 관리 */
 if ($method === 'POST' && strpos($action, 'backup') === 0)
 {
@@ -935,6 +1534,100 @@ if ($method === 'POST' && strpos($action, 'backup') === 0)
 	vrs_memo_json(array('ok' => true, 'srl' => $srl, 'deleted' => $deleted, 'freed' => $bytes, 'items' => $list, 'total_size' => $total));
 }
 
+/* ---------------------------------------------------- 직전 수정 되돌리기(undo)·백업 복원(restore) (v1.1.1) */
+if ($method === 'POST' && ($action === 'undo' || $action === 'restore'))
+{
+	$prev_file = vrs_memo_prev_file($srl);
+	$restore_content = '';
+	$source = '';
+	if ($action === 'undo')
+	{
+		if (!is_file($prev_file))
+		{
+			vrs_memo_json(array('ok' => false, 'message' => '되돌릴 수정이 없습니다.'), 400);
+		}
+		$restore_content = @file_get_contents($prev_file);
+		if ($restore_content === false)
+		{
+			vrs_memo_json(array('ok' => false, 'message' => '되돌릴 본문을 읽지 못했습니다.'), 500);
+		}
+		$source = 'prev';
+	}
+	else
+	{
+		$name = (isset($input['name']) && is_string($input['name'])) ? $input['name'] : '';
+		if (!vrs_memo_backup_name_ok($srl, $name))
+		{
+			vrs_memo_json(array('ok' => false, 'message' => '백업 이름이 올바르지 않습니다.'), 400);
+		}
+		$bpath = vrs_memo_backup_dir() . '/' . $name;
+		if (!is_file($bpath))
+		{
+			vrs_memo_json(array('ok' => false, 'message' => '백업 파일을 찾을 수 없습니다.'), 404);
+		}
+		$restore_content = @file_get_contents($bpath);
+		if ($restore_content === false)
+		{
+			vrs_memo_json(array('ok' => false, 'message' => '백업 본문을 읽지 못했습니다.'), 500);
+		}
+		$source = $name;
+	}
+	$orig = (string)$oDocument->get('content');
+	$client_sha = (isset($input['sha1']) && is_string($input['sha1'])) ? $input['sha1'] : '';
+	if ($client_sha !== '' && !hash_equals(sha1($orig), $client_sha))
+	{
+		vrs_memo_json(array('ok' => false, 'message' => '그 사이 게시글 본문이 바뀌었습니다. 새로고침한 뒤 다시 시도해 주세요.'), 409);
+	}
+	if ($restore_content === $orig)
+	{
+		if ($action === 'undo') @unlink($prev_file);
+		vrs_memo_json(array('ok' => true, 'srl' => $srl, 'changed' => 0, 'message' => '이미 그 상태입니다. 되돌릴 수정이 없어졌습니다.', 'backup' => '', 'can_undo' => false));
+	}
+	/* 지금 본문을 먼저 백업에 남긴다 — 되돌리기 자체를 다시 되돌릴 수 있게 */
+	$backup = vrs_memo_write_backup($srl, $orig);
+	if ($backup === '')
+	{
+		vrs_memo_json(array('ok' => false, 'message' => '지금 본문을 백업하지 못해 되돌리지 않았습니다.'), 500);
+	}
+	$oDB = DB::getInstance();
+	try
+	{
+		$oDB->begin();
+		$oDB->query('UPDATE documents SET content = ?, last_update = ? WHERE document_srl = ?', $restore_content, date('YmdHis'), $srl);
+		$oDB->commit();
+	}
+	catch (\Throwable $e)
+	{
+		try { $oDB->rollback(); } catch (\Throwable $e2) {}
+		vrs_memo_json(array('ok' => false, 'message' => '게시글을 저장하지 못했습니다. ' . $e->getMessage()), 500);
+	}
+	try { getController('document')->clearDocumentCache($srl); } catch (\Throwable $e) {}
+	$verified = false;
+	try
+	{
+		$oCheck = DocumentModel::getDocument($srl, false, false, false);
+		$verified = ((string)$oCheck->get('content') === $restore_content);
+	}
+	catch (\Throwable $e) {}
+	if (!$verified)
+	{
+		vrs_memo_json(array('ok' => false, 'message' => '되돌린 결과를 확인하지 못했습니다. 백업: ' . $backup), 500);
+	}
+	/* 되돌린 뒤에는 직전 스냅샷을 다시 쓰지 않는다(더 되돌리면 백업 목록의 [복원]을 쓴다) */
+	@unlink($prev_file);
+	vrs_memo_json(array(
+		'ok' => true,
+		'srl' => $srl,
+		'changed' => 1,
+		'source' => $source,
+		'backup' => $backup,
+		'sha1_before' => sha1($orig),
+		'sha1_after' => sha1($restore_content),
+		'pruned' => vrs_memo_backup_prune($srl, 30),
+		'can_undo' => false,
+	));
+}
+
 /* ---------------------------------------------------- 게시글에 반영: 건수 확인 (check) */
 if ($method === 'POST' && $action === 'check')
 {
@@ -949,19 +1642,8 @@ if ($method === 'POST' && $action === 'check')
 	}
 	$content = (string)$oDocument->get('content');
 	$results = array();
-	foreach (vrs_memo_clean_apply_items($items_in) as $it)
-	{
-		$t = $it['t'];
-		$edit = $it['edit'];
-		if (trim($t) === '' || trim($edit) === '' || $t === $edit)
-		{
-			$results[] = array('id' => $it['id'], 't' => $t, 'edit' => $edit, 'count' => 0, 'status' => 'invalid');
-			continue;
-		}
-		$count = vrs_memo_content_count($content, $t);
-		$status = ($count === 0) ? 'not_found' : (($count === 1) ? 'single' : 'multi');
-		$results[] = array('id' => $it['id'], 't' => $t, 'edit' => $edit, 'count' => $count, 'status' => $status);
-	}
+	/* v1.1.1: 빈 수정글(삭제) 허용·줄 번호 계산은 vrs_memo_check_items 로 옮겼다 */
+	vrs_memo_check_items($content, $items_in, $results);
 	vrs_memo_json(array('ok' => true, 'srl' => $srl, 'results' => $results, 'sha1' => sha1($content)));
 }
 
@@ -988,35 +1670,8 @@ if ($method === 'POST' && $action === 'apply')
 	$content = $orig;
 	$results = array();
 	$changed = 0;
-	foreach (vrs_memo_clean_apply_items($items_in) as $it)
-	{
-		$t = $it['t'];
-		$edit = $it['edit'];
-		if (trim($t) === '' || trim($edit) === '' || $t === $edit)
-		{
-			$results[] = array('id' => $it['id'], 't' => $t, 'edit' => $edit, 'count' => 0, 'replaced' => 0, 'status' => 'invalid');
-			continue;
-		}
-		$count = vrs_memo_content_count($content, $t);
-		if ($count === 0)
-		{
-			$results[] = array('id' => $it['id'], 't' => $t, 'edit' => $edit, 'count' => 0, 'replaced' => 0, 'status' => 'not_found');
-			continue;
-		}
-		if ($count > 1 && !$allow_all)
-		{
-			$results[] = array('id' => $it['id'], 't' => $t, 'edit' => $edit, 'count' => $count, 'replaced' => 0, 'status' => 'multi');
-			continue;
-		}
-		$did = 0;
-		$new = vrs_memo_content_replace($content, $t, vrs_memo_edit_to_html($edit), $did);
-		if ($did > 0)
-		{
-			$content = $new;
-			$changed += $did;
-		}
-		$results[] = array('id' => $it['id'], 't' => $t, 'edit' => $edit, 'count' => $count, 'replaced' => $did, 'status' => ($count === 1) ? 'single' : 'all');
-	}
+	/* v1.1.1: 빈 수정글(삭제)·한 곳만(only_line/only_index) 규칙은 vrs_memo_apply_items 에 있다 */
+	vrs_memo_apply_items($content, $items_in, $allow_all, $results, $changed);
 
 	if ($changed === 0 || $content === $orig)
 	{
@@ -1028,6 +1683,11 @@ if ($method === 'POST' && $action === 'apply')
 	if ($backup === '')
 	{
 		vrs_memo_json(array('ok' => false, 'message' => '원본 백업을 만들지 못해 게시글을 바꾸지 않았습니다.'), 500);
+	}
+	/* v1.1.1: [직전 수정 되돌리기] 가 쓸 직전 스냅샷 — 이번에 고치기 직전 본문 그대로 */
+	if (!vrs_memo_write_prev($srl, $orig))
+	{
+		vrs_memo_json(array('ok' => false, 'message' => '되돌리기 스냅샷을 만들지 못해 게시글을 바꾸지 않았습니다.'), 500);
 	}
 
 	/* documents 테이블의 content(와 last_update)만 바꾼다.
@@ -1143,9 +1803,12 @@ if (is_file($file))
 	}
 }
 
+$prev_file = vrs_memo_prev_file($srl);
 vrs_memo_json(array(
 	'ok' => true,
 	'srl' => $srl,
 	'updated' => $updated,
 	'items' => $items,
+	'can_undo' => is_file($prev_file),
+	'undo_at' => is_file($prev_file) ? (int)@filemtime($prev_file) : 0,
 ));

@@ -1,7 +1,8 @@
 <article class="vrs-article" id="vrs-article" data-doc-srl="{$oDocument->document_srl}" data-status="{$vrs_doc_status}">
 	<header class="vrs-article-hd">
 		<!--@if($module_info->use_category == 'Y' && $oDocument->get('category_srl') && isset($category_list[$oDocument->get('category_srl')]))-->
-		<a class="vrs-article-cate" href="{getUrl('category', $oDocument->get('category_srl'), 'document_srl', '', 'page', '', 'vrs_full', '')}">{$category_list[$oDocument->get('category_srl')]->title}</a>
+		{@ $vrs_rc_col = isset($category_list[$oDocument->get('category_srl')]->color) ? trim((string)$category_list[$oDocument->get('category_srl')]->color) : ''; $vrs_rc_on = ($vrs_rc_col !== '' && strtolower($vrs_rc_col) !== 'transparent'); $vrs_rc_cls = $vrs_rc_on ? ' has-cat' : ''; $vrs_rc_attr = $vrs_rc_on ? ' style="--vrs-cat:' . $vrs_rc_col . '"' : ''; }
+		<a class="vrs-article-cate{$vrs_rc_cls}" href="{getUrl('category', $oDocument->get('category_srl'), 'document_srl', '', 'page', '', 'vrs_full', '')}"{$vrs_rc_attr}>{$category_list[$oDocument->get('category_srl')]->title}</a>
 		<!--@end-->
 		<h1 class="vrs-article-t">{$oDocument->getTitle()}</h1>
 		<p class="vrs-article-m">

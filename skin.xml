@@ -4,8 +4,8 @@
 	<title xml:lang="en">MH Viewer (Viewer-only)</title>
 	<description xml:lang="ko">글을 누르면 곧바로 뷰어로 열리는 읽기 전용 게시판 스킨. 회원별 이어 읽기 기억, 관리자 전용(비공개) 글과 배포, 라이믹스 다크모드 연동, 16px 인라인 SVG 아이콘.</description>
 	<description xml:lang="en">A reading board skin that opens every article straight in viewer mode. Per-member resume reading, admin-only (private) posts with release, Rhymix dark mode support, 16px inline SVG icons.</description>
-	<version>1.1.0</version>
-	<date>2026-12-22</date>
+	<version>1.2.0</version>
+	<date>2026-12-24</date>
 	<author email_address="80san@moonhouse.co.kr" link="https://moonhouse.co.kr/">
 		<name xml:lang="ko">80san</name>
 		<name xml:lang="en">80san</name>
@@ -281,6 +281,36 @@
 				</options>
 			</var>
 
+			<var name="list_cate" type="radio">
+				<title xml:lang="ko">목록에 분류 표시</title>
+				<title xml:lang="en">Show category in list</title>
+				<description xml:lang="ko">목록 카드에 글의 분류를 분류 색으로 보여 줍니다. 표시 안 함을 고르면 분류 배지를 감춥니다.</description>
+				<description xml:lang="en">Show each post's category in its category color in the list. When hidden, the category badge is omitted from the cards.</description>
+				<options value="Y">
+					<title xml:lang="ko">표시 (기본)</title>
+					<title xml:lang="en">Show (default)</title>
+				</options>
+				<options value="N">
+					<title xml:lang="ko">표시 안 함</title>
+					<title xml:lang="en">Hide</title>
+				</options>
+			</var>
+
+			<var name="list_author" type="radio">
+				<title xml:lang="ko">목록에 글쓴이 출력</title>
+				<title xml:lang="en">Show author in list</title>
+				<description xml:lang="ko">목록 카드의 날짜 줄에 글쓴이 닉네임을 함께 보여 줍니다.</description>
+				<description xml:lang="en">Show the author's nickname alongside the date in each list card.</description>
+				<options value="Y">
+					<title xml:lang="ko">출력 (기본)</title>
+					<title xml:lang="en">Show (default)</title>
+				</options>
+				<options value="N">
+					<title xml:lang="ko">출력 안 함</title>
+					<title xml:lang="en">Hide</title>
+				</options>
+			</var>
+
 			<var name="show_admin_panel" type="radio">
 				<title xml:lang="ko">관리자 전용 글 묶음</title>
 				<title xml:lang="en">Admin-only posts panel</title>
@@ -296,11 +326,26 @@
 				</options>
 			</var>
 
+			<var name="admin_panel_open" type="radio">
+				<title xml:lang="ko">관리자 전용 글 묶음 기본 상태</title>
+				<title xml:lang="en">Admin-only panel default state</title>
+				<description xml:lang="ko">관리자에게 보이는 관리자 전용 글 묶음을 목록에서 처음 열었을 때 접어 둘지 펼쳐 둘지 고릅니다.</description>
+				<description xml:lang="en">Choose whether the admin-only posts panel starts collapsed or expanded in the list.</description>
+				<options value="N">
+					<title xml:lang="ko">접힘 (기본)</title>
+					<title xml:lang="en">Collapsed (default)</title>
+				</options>
+				<options value="Y">
+					<title xml:lang="ko">펼침</title>
+					<title xml:lang="en">Expanded</title>
+				</options>
+			</var>
+
 			<var name="admin_status" type="text">
 				<title xml:lang="ko">관리자 전용 글의 게시 상태</title>
 				<title xml:lang="en">Status code of admin-only posts</title>
-				<description xml:lang="ko">라이믹스 표준 게시 상태 코드. 비우면 PRIVATE. 라이믹스 2.1.43 코어는 글을 저장할 때 상태를 공개/비밀로 덮어쓰므로, 스킨이 저장 뒤 hold.php 로 이 상태로 바꿉니다(release.php 로 공개 전환).</description>
-				<description xml:lang="en">Rhymix status code. Empty = PRIVATE. Rhymix 2.1.43 overwrites the status on save, so the skin switches to this status afterwards via hold.php; release.php publishes it again.</description>
+				<description xml:lang="ko">라이믹스 표준 게시 상태 코드. 비우면 PRIVATE. 라이믹스 2.1.43 코어는 글을 저장할 때 상태를 공개/비밀로 덮어쓰므로, 스킨이 저장 뒤 hold.php 로 이 상태로 바꿉니다(release.php 로 공개 전환). 보통은 비워 둡니다(기본 PRIVATE). 라이믹스 코어가 게시 상태 코드를 바꾸거나 다른 상태로 묶고 싶을 때만 바꾸는 자리입니다.</description>
+				<description xml:lang="en">Rhymix status code. Empty = PRIVATE. Rhymix 2.1.43 overwrites the status on save, so the skin switches to this status afterwards via hold.php; release.php publishes it again. Normally leave this blank (PRIVATE by default); change it only if Rhymix core alters status codes or you want to group a different status.</description>
 			</var>
 
 			<var name="accent" type="text">

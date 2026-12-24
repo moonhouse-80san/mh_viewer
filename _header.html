@@ -302,6 +302,10 @@ window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, admin: 
 		<button type="button" class="vrs-btn vrs-btn-sm vrs-memo-add" id="vrs-memo-add" title="빈 메모 추가">
 			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-plus"></use></svg><span class="vrs-memo-add-tx">새 메모</span>
 		</button>
+		<!-- v1.1.2: 게시판 공통 노트 — 어느 회차를 열어도 같은 게시판 노트를 본다 -->
+		<button type="button" class="vrs-btn vrs-btn-sm vrs-memo-noteb" id="vrs-memo-noteb" aria-expanded="false" aria-controls="vrs-memo-notes" title="게시판 공통 노트 — 이 게시판의 모든 글에서 함께 보는 노트를 적어 둡니다">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-pencil"></use></svg><span class="vrs-memo-add-tx">노트</span>
+		</button>
 		<button type="button" class="vrs-btn vrs-btn-sm vrs-memo-bkb" id="vrs-memo-bkb" aria-expanded="false" aria-controls="vrs-memo-bk" title="게시글에 반영할 때 만든 원본 백업 파일을 보고 지웁니다">
 			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-trash"></use></svg><span class="vrs-memo-add-tx">백업</span>
 		</button>
@@ -316,7 +320,23 @@ window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, admin: 
 				<button type="button" class="vrs-btn vrs-btn-sm" id="vrs-memo-bk-clear">이 글 백업 모두 삭제</button>
 				<button type="button" class="vrs-btn vrs-btn-sm" id="vrs-memo-bk-purge" hidden>전체 글의 30일 지난 백업 삭제</button>
 			</div>
-			<p class="vrs-memo-bk-note">백업은 [게시글에 반영]을 누를 때마다 원본 본문을 한 개씩 저장합니다. 지우면 되돌릴 수 없습니다.</p>
+			<p class="vrs-memo-bk-note">백업은 [게시글에 반영]할 때마다 원본 본문을 한 개씩 저장합니다. [복원]을 누르면 그 시점 본문으로 되돌리고, [삭제]하면 되돌릴 수 없습니다.</p>
+		</div>
+		<!-- 게시판 공통 노트(v1.1.2): 어느 회차를 열어도 보이는 게시판 노트. js/memo.js 가 목록을 채운다 -->
+		<div class="vrs-memo-notes" id="vrs-memo-notes" hidden>
+			<div class="vrs-memo-notes-hd">
+				<strong class="vrs-memo-notes-t">게시판 공통 노트</strong>
+				<span class="vrs-memo-notes-cnt" id="vrs-memo-notes-cnt" aria-live="polite"></span>
+				<button type="button" class="vrs-btn vrs-btn-sm vrs-memo-notes-add" id="vrs-memo-notes-add" title="빈 노트 추가 (번호 자동 부여)">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-plus"></use></svg><span>새 노트</span>
+				</button>
+			</div>
+			<p class="vrs-memo-notes-guide">이 게시판의 모든 글에서 함께 봅니다. [게시글에 반영]이나 자동 삭제에는 섞이지 않습니다.</p>
+			<div class="vrs-memo-notes-list" id="vrs-memo-notes-list"></div>
+			<p class="vrs-memo-notes-empty" id="vrs-memo-notes-empty">아직 노트가 없습니다. [+ 새 노트]를 눌러 앞으로의 전개나 떠오른 문구를 적어 두세요.</p>
+			<div class="vrs-memo-notes-ft">
+				<span class="vrs-memo-notes-st" id="vrs-memo-notes-st" role="status" aria-live="polite"></span>
+			</div>
 		</div>
 		<div class="vrs-memo-list" id="vrs-memo-list"></div>
 		<p class="vrs-memo-empty" id="vrs-memo-empty">아직 메모가 없습니다. 본문에서 문장을 끌어 선택하면 「메모판에 담기」 버튼이 나타납니다.</p>
