@@ -281,26 +281,11 @@
 				</options>
 			</var>
 
-			<var name="list_cate" type="radio">
-				<title xml:lang="ko">목록에 분류 표시</title>
-				<title xml:lang="en">Show category in list</title>
-				<description xml:lang="ko">목록 카드에 글의 분류를 분류 색으로 보여 줍니다. 표시 안 함을 고르면 분류 배지를 감춥니다.</description>
-				<description xml:lang="en">Show each post's category in its category color in the list. When hidden, the category badge is omitted from the cards.</description>
-				<options value="Y">
-					<title xml:lang="ko">표시 (기본)</title>
-					<title xml:lang="en">Show (default)</title>
-				</options>
-				<options value="N">
-					<title xml:lang="ko">표시 안 함</title>
-					<title xml:lang="en">Hide</title>
-				</options>
-			</var>
-
-			<var name="list_author" type="radio">
-				<title xml:lang="ko">목록에 글쓴이 출력</title>
-				<title xml:lang="en">Show author in list</title>
-				<description xml:lang="ko">목록 카드의 날짜 줄에 글쓴이 닉네임을 함께 보여 줍니다.</description>
-				<description xml:lang="en">Show the author's nickname alongside the date in each list card.</description>
+			<var name="list_progress" type="radio">
+				<title xml:lang="ko">목록에 진행바 출력</title>
+				<title xml:lang="en">Show reading progress in list</title>
+				<description xml:lang="ko">목록 카드에 읽은 위치(진행바와 퍼센트)를 보여 줍니다.</description>
+				<description xml:lang="en">Show the reading progress bar and percentage on each list card.</description>
 				<options value="Y">
 					<title xml:lang="ko">출력 (기본)</title>
 					<title xml:lang="en">Show (default)</title>
@@ -308,6 +293,36 @@
 				<options value="N">
 					<title xml:lang="ko">출력 안 함</title>
 					<title xml:lang="en">Hide</title>
+				</options>
+			</var>
+
+			<var name="list_cate" type="radio">
+				<title xml:lang="ko">목록에 분류 표시</title>
+				<title xml:lang="en">Show category in list</title>
+				<description xml:lang="ko">목록 카드에 글의 분류를 분류 색으로 보여 줍니다. 표시 안 함을 고르면 분류 배지를 감춥니다.</description>
+				<description xml:lang="en">Show each post's category in its category color in the list. When hidden, the category badge is omitted from the cards.</description>
+				<options value="N">
+					<title xml:lang="ko">표시 안 함 (기본)</title>
+					<title xml:lang="en">Hide (default)</title>
+				</options>
+				<options value="Y">
+					<title xml:lang="ko">표시</title>
+					<title xml:lang="en">Show</title>
+				</options>
+			</var>
+
+			<var name="list_author" type="radio">
+				<title xml:lang="ko">목록에 글쓴이 출력</title>
+				<title xml:lang="en">Show author in list</title>
+				<description xml:lang="ko">목록 카드의 날짜 줄에 글쓴이 닉네임을 함께 보여 줍니다. 회원 그룹 이미지 마크가 있으면 닉네임 앞에 함께 보여 줍니다.</description>
+				<description xml:lang="en">Show the author's nickname alongside the date in each list card. When the member group has an image mark, it is shown before the nickname.</description>
+				<options value="N">
+					<title xml:lang="ko">출력 안 함 (기본)</title>
+					<title xml:lang="en">Hide (default)</title>
+				</options>
+				<options value="Y">
+					<title xml:lang="ko">출력</title>
+					<title xml:lang="en">Show</title>
 				</options>
 			</var>
 
@@ -329,7 +344,7 @@
 			<var name="admin_panel_open" type="radio">
 				<title xml:lang="ko">관리자 전용 글 묶음 기본 상태</title>
 				<title xml:lang="en">Admin-only panel default state</title>
-				<description xml:lang="ko">관리자에게 보이는 관리자 전용 글 묶음을 목록에서 처음 열었을 때 접어 둘지 펼쳐 둘지 고릅니다.</description>
+				<description xml:lang="ko">관리자에게 보이는 관리자 전용 글 묶음을 목록에서 처음 열었을 때 접어 둘지 펼쳐 둘지 고릅니다. 목록에서 접거나 펴면 그 선택이 브라우저에 기억되어 다음에도 그대로 유지됩니다.</description>
 				<description xml:lang="en">Choose whether the admin-only posts panel starts collapsed or expanded in the list.</description>
 				<options value="N">
 					<title xml:lang="ko">접힘 (기본)</title>

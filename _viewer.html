@@ -183,8 +183,8 @@
 			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-down"></use></svg><span class="vrs-btn-tx">아래</span>
 		</button>
 		<span class="vrs-mb-sep" aria-hidden="true"></span>
-		<button type="button" class="vrs-btn vrs-btn-sm vrs-mb" data-vrs-copy-url="{$vrs_perm_url}" title="글 주소 복사" aria-label="글 주소 복사">
-			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-copy"></use></svg><span class="vrs-btn-tx">복사</span>
+		<button type="button" class="vrs-btn vrs-btn-sm vrs-mb" data-vrs-copy-url="{$vrs_perm_url}" title="주소 복사" aria-label="주소 복사">
+			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-copy"></use></svg><span class="vrs-btn-tx">주소 복사</span>
 		</button>
 		<button type="button" class="vrs-btn vrs-btn-sm vrs-mb" data-vrs-print title="인쇄" aria-label="인쇄">
 			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-print"></use></svg><span class="vrs-btn-tx">인쇄</span>
@@ -208,8 +208,8 @@
 			<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-trash"></use></svg><span class="vrs-btn-tx">삭제</span>
 		</a>
 		<!--@end-->
-		<!-- 팝업 메뉴 닫기(X) — 자동 스크롤 퀵메뉴(#vrs-as)의 X 와 같은 숨김 시간(같은 스킨 설정) 동안 따라오는 팝업(.is-stuck)만 감춘다. 원래 자리의 메뉴바는 그대로이고, 누를 때마다 팝업 숨김/보임이 바뀐다(js/viewer.js toggleMbar) -->
-		<button type="button" class="vrs-mbar-x" id="vrs-mbar-x" aria-label="따라오는 팝업 메뉴 숨기기" title="따라오는 팝업 메뉴 숨기기 (설정한 동안)">×</button>
+		<!-- 따라오는 팝업 ON/OFF — 스크롤을 따라 내려온 상단 메뉴바(.is-stuck)와 자동 스크롤 퀵메뉴의 표시를 켜고 끈다. 흐름 안 원래 자리의 메뉴바는 그대로 보이고, 선택은 브라우저에 기억된다(js/viewer.js toggleMbar, localStorage vrs:mbar_pop) -->
+		<button type="button" class="vrs-mbar-x" id="vrs-mbar-x" aria-pressed="true" aria-label="따라오는 팝업 메뉴" title="따라오는 팝업 메뉴 켜기/끄기"><span class="vrs-mbar-x-tx">팝업</span><span class="vrs-mbar-x-sw" aria-hidden="true"></span></button>
 	</nav>
 
 	<include target="_read.html" />

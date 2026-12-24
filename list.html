@@ -91,10 +91,12 @@
 					endif;
 				endforeach;
 			endif;
-			/* v1.2.0: 목록에 분류 표시 — 스킨 설정 list_cate 가 N 이면 분류 배지를 감춘다 */
-			$vrs_list_cate_show = !(isset($mi->list_cate) && (string)$mi->list_cate === 'N');
-			/* v1.2.0: 목록에 글쓴이 출력 — 스킨 설정 list_author 가 N 이면 감춘다(기본 출력) */
-			$vrs_list_author_show = !(isset($mi->list_author) && (string)$mi->list_author === 'N');
+			/* v1.2.0: 목록에 분류 표시 — 스킨 설정 list_cate 가 Y 일 때만 분류 배지를 보여 준다(기본 감춤) */
+			$vrs_list_cate_show = isset($mi->list_cate) && (string)$mi->list_cate === 'Y';
+			/* v1.2.0: 목록에 글쓴이 출력 — 스킨 설정 list_author 가 Y 일 때만 닉네임(그룹 이미지 마크 포함)을 보여 준다(기본 감춤) */
+			$vrs_list_author_show = isset($mi->list_author) && (string)$mi->list_author === 'Y';
+			/* v1.2.0: 목록에 진행바 출력 — 스킨 설정 list_progress 가 N 이 아니면(기본) 보여 준다 */
+			$vrs_list_progress_show = !(isset($mi->list_progress) && (string)$mi->list_progress === 'N');
 		}
 		<!--@if($vrs_is_manager && $mi->show_admin_panel == 'Y')-->
 		{@
@@ -236,11 +238,11 @@
 			<label class="vrs-card-chk" title="게시물관리에서 선택"><input type="checkbox" name="cart" value="{$document->document_srl}" onclick="doAddDocumentCart(this)"<!--@if($document->isCarted())--> checked="checked"<!--@end--> aria-label="이 글 선택" /></label>
 			<!--@end-->
 				<a class="vrs-card-a" href="{getUrl('document_srl', $document->document_srl, 'vrs_full', (string)Context::get('vrs_full') === '1' ? '1' : '')}">
-					{@ $vrs_cd_csrl = (int)$document->get('category_srl'); $vrs_cd_cc = isset($vrs_cat_color[$vrs_cd_csrl]) ? $vrs_cat_color[$vrs_cd_csrl] : null; $vrs_cd_cat = ($vrs_cd_csrl && isset($category_list[$vrs_cd_csrl])) ? $category_list[$vrs_cd_csrl] : null; $vrs_cate_attr = $vrs_cd_cc ? ' style="color:' . $vrs_cd_cc['c'] . '"' : ''; }
+					{@ $vrs_cd_csrl = (int)$document->get('category_srl'); $vrs_cd_cc = isset($vrs_cat_color[$vrs_cd_csrl]) ? $vrs_cat_color[$vrs_cd_csrl] : null; $vrs_cd_cat = ($vrs_cd_csrl && isset($category_list[$vrs_cd_csrl])) ? $category_list[$vrs_cd_csrl] : null; $vrs_cate_attr = $vrs_cd_cc ? ' style="color:' . $vrs_cd_cc['c'] . '"' : ''; $vrs_cd_gim = $vrs_list_author_show ? MemberModel::getGroupImageMark((int)$document->get('member_srl')) : null; }
 					<h2 class="vrs-card-t"><span class="vrs-card-no" cond="isset($vrs_ep_no[$document->document_srl])">{$vrs_ep_no[$document->document_srl]}</span><span class="vrs-card-cate" cond="$vrs_list_cate_show && $vrs_cd_cat"{$vrs_cate_attr}>{$vrs_cd_cat->title}</span>{$document->getTitle(140)}</h2>
 					<p class="vrs-card-sum" cond="$document->getSummary(480)">{$document->getSummary(480)}</p>
 					<p class="vrs-card-m">
-						<span class="vrs-card-u" cond="$vrs_list_author_show && $document->getNickName()">{$document->getNickName()}</span>
+						<span class="vrs-card-u" cond="$vrs_list_author_show && $document->getNickName()"><img class="vrs-card-gim" cond="$vrs_cd_gim && $vrs_cd_gim->src" src="{$vrs_cd_gim->src}" alt="{$vrs_cd_gim->title}" title="{$vrs_cd_gim->title}" />{$document->getNickName()}</span>
 						<span class="vrs-card-d"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-clock"></use></svg>{$document->getRegdate('Y.m.d')}</span>
 						<span class="vrs-card-v" cond="$document->get('readed_count')"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-eye"></use></svg>{number_format($document->get('readed_count'))}</span>
 						<span class="vrs-card-c" cond="$document->getCommentCount()"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-comment"></use></svg>{$document->getCommentCount()}</span>
@@ -249,7 +251,7 @@
 						<span class="vrs-card-sp" cond="$vrs_sp_t && $vrs_sp_t->avg > 0" title="평균 평점 {number_format($vrs_sp_t->avg, 1)}점 · {$vrs_sp_t->count_members}명"><em aria-hidden="true">★</em>{number_format($vrs_sp_t->avg, 1)}<span cond="$vrs_sp_t->count_members"> ({$vrs_sp_t->count_members})</span></span>
 						<!--@end-->
 					</p>
-					<p class="vrs-pg" data-pg="{$document->document_srl}" hidden>
+					<p class="vrs-pg" cond="$vrs_list_progress_show" data-pg="{$document->document_srl}" hidden>
 						<i></i><em></em>
 					</p>
 				</a>
