@@ -468,6 +468,7 @@ html.vrs-cc #vrs-app .vrs-btn.vrs-fullbtn.on {
 .vrs-card-m { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0 0; color: var(--vrs-ink-3); font-size: 12px; }
 .vrs-card-m > span { display: inline-flex; align-items: center; gap: 4px; }
 .vrs-card-m .vrs-card-u { color: var(--vrs-ink-2); font-weight: 600; }
+.vrs-card-m .vrs-card-gim { width: 14px; height: 14px; object-fit: contain; border-radius: 2px; }
 
 /* 줄 목록 */
 .vrs-lines { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--vrs-line-2); }
@@ -1620,17 +1621,23 @@ html.vrs-ls-line .vrs-card-chk { top: 50%; right: 2px; transform: translateY(-50
 /* X로 팝업을 숨긴 동안(.is-mbar-off)에는 상단 바 아래로 따라온 팝업(.is-stuck)만 감춘다.
    흐름 안 원래 자리에서는 .is-stuck 이 없으므로 평소처럼 보이고, X 를 다시 눌러 숨김을 풀 수 있다. */
 .vrs-mbar.is-stuck.is-mbar-off { visibility: hidden; opacity: 0; pointer-events: none; }
-/* 닫기(X) — 자동 스크롤 퀵메뉴(.vrs-as-x)와 어울리는 작은 원형 버튼. 누르면 숨김 시간 동안 따라오는 팝업만 감추고(다시 누르면 보임) 원래 자리 메뉴바는 그대로 둔다 */
+/* 따라오는 팝업 ON/OFF 토글(v1.2.0) — 자동 스크롤 퀵메뉴(.vrs-as-x)와 어울리는 작은 스위치. 파업게 누르면 따라오는 팝업을 끄고 켠다(흐름 안 메뉴바는 그대로) */
 .vrs .vrs-mbar-x {
-	flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
-	width: 26px; height: 26px; margin: 0 0 0 2px; padding: 0;
-	border-radius: 50%; border: 1px solid transparent;
+	flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px;
+	height: 26px; margin: 0 0 0 2px; padding: 0 6px 0 8px;
+	border-radius: 13px; border: 1px solid var(--vrs-line);
 	color: var(--vrs-ink-3); background: transparent;
-	font-size: 16px; font-weight: 700; line-height: 1;
+	font-size: 11px; font-weight: 600; line-height: 1;
 	transition: background .15s, color .15s, border-color .15s;
 }
-.vrs .vrs-mbar-x:hover { color: #fff; background: var(--vrs-danger); border-color: var(--vrs-danger); }
-.vrs .vrs-mb { height: 34px; padding: 0 8px; font-size: 12.5px; color: var(--vrs-ink-2); }	/* X 버튼(#vrs-mbar-x)까지 한 줄에 들어가도록 좌우 여백을 조금 줄인다 */
+.vrs .vrs-mbar-x:hover { color: var(--vrs-ink); border-color: var(--vrs-ink-3); }
+.vrs-mbar-x-tx { white-space: nowrap; }
+.vrs-mbar-x-sw { position: relative; flex: 0 0 auto; width: 24px; height: 14px; border-radius: 7px; background: var(--vrs-line-2); transition: background .15s; }
+.vrs-mbar-x-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: var(--vrs-ink-3); transition: transform .15s, background .15s; }
+.vrs-mbar-x[aria-pressed="true"] .vrs-mbar-x-sw { background: var(--vrs-accent); }
+.vrs-mbar-x[aria-pressed="true"] .vrs-mbar-x-sw::after { transform: translateX(10px); background: #fff; }
+.vrs-mbar-x[aria-pressed="true"] { color: var(--vrs-ink-2); }
+.vrs .vrs-mb { height: 34px; padding: 0 8px; font-size: 12.5px; color: var(--vrs-ink-2); }	/* 팝업 토글(#vrs-mbar-x)까지 한 줄에 들어가도록 좌우 여백을 조금 줄인다 */
 .vrs .vrs-mb svg { width: 16px; height: 16px; }
 .vrs .vrs-mb:disabled { opacity: .35; cursor: default; }
 .vrs .vrs-mb:disabled:hover { color: var(--vrs-ink-2); border-color: var(--vrs-line); background: var(--vrs-surface); }
