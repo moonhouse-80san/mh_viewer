@@ -1,4 +1,4 @@
-/* MH Viewer — 관리자 전용 메모판 (v0.2.39)
+/* MH Viewer — 관리자 전용 메모판 (v1.1.2)
    · 글마다 서버(files/vrs_memo/<문서번호>.json, memo.php)에 저장한다. 관리자에게만 이 스크립트가 실린다.
    · 상단 바 [메모](#vrs-memo-tg) → 본문 오른쪽 패널(#vrs-memo) / 좁은 화면은 아래 시트
    · 본문(#vrs-body)에서 문장을 고르면 [메모판에 담기] 버튼이 뜨고, 복사(Ctrl+C·우클릭 복사·모바일 복사)하면
@@ -9,12 +9,22 @@
    · 새 메모는 맨 위(최신순). 항목마다 원문(t)과 수정글(edit)을 따로 쓰고, 위치(loc)를 배지로 보여 준다.
    · textarea 입력이 0.9초 멈추거나 blur 되면 전체 items 를 POST 로 저장한다
    · 패널 하단 [게시글에 반영] (v0.2.34): 원문·수정글이 다른 메모를 본문에서 찾아
-     1곳 일치 → 그 자리만 / 여러 곳 일치 → 건수를 보여 주고 [전체 수정]을 누르면 모두 바꾼다.
+     1곳 일치 → 그 자리만 / 여러 곳 일치 → 건수와 줄 번호를 보여 주고
+     [지금 부분만 수정] 또는 [전체 수정]을 고른다(v1.1.1).
+   · v1.1.1: 수정글을 비우고 [지우기]를 체크하면 원문을 빈칸으로 지운다(edit=""). 반영한 메모는
+     [반영한 메모 자동 삭제](기본 켜짐, localStorage vrs:memo_autodel)로 지우거나 남긴다.
+     [↩ 직전 수정 되돌리기]는 메모판이 본문을 고치기 직전 상태(memo.php 가 남긴 prev 스냅샷)로
+     되돌리고, 자동 삭제했던 메모는 localStorage(vrs:memo_undo:<srl>)에서 다시 넣는다.
      원문에 줄바꿈이 있으면 <br>·문단 경계를 가로지르는 여러 줄도 찾는다(v0.2.37).
      원문에 줄바꿈이 빠졌어도 <br>·문단 경계를 가로질러 이어 붙인 글자와 같으면 찾는다(v0.2.39).
    · 선택 글은 rangeToText() 로 <br>·문단 경계를 줄바꿈(\n)으로 살려 가져온다(v0.2.39 — Range.toString() 은
      텍스트 노드만 이어 붙여 여러 줄을 끌어 고르면 "…있었다.벽에는…" 처럼 줄바꿈이 사라졌다).
-   · 항목 글자는 반드시 textContent / textarea.value 로만 다룬다 */
+   · 항목 글자는 반드시 textContent / textarea.value 로만 다룬다
+   · v1.1.2: [노트] — 게시판 공통 노트(어느 회차를 열어도 같은 게시판 노트, memo.php notes_get/notes_save).
+     · 패널의 [노트] 와 [백업] 은 서로 배타적으로 열린다. 노트를 열면 수정 메모 목록·하단 반영 푸터를 숨긴다.
+     · 노트마다 번호(no, #1 #2 …)가 있고 [＋ 새 노트] 는 next_no(마지막 번호+1)를 새로 받는다. 번호 배지로 직접 고칠 수도 있다.
+     · 목록은 번호 내림차순(큰 번호 = 새 노트가 맨 위). 입력이 0.9초 멈추거나 blur 되면 notes_save 로 자동 저장한다.
+     · 노트는 [게시글에 반영]·자동 삭제·되돌리기와 완전히 분리돼 있다(items 와 notes 를 섞지 않는다). */
 (function (window, document) {
 	'use strict';
 
@@ -71,14 +81,38 @@
 		var hd = el('vrs-hd');
 		var app = el('vrs-app') || document.body;
 
+		/* v1.1.2: 게시판 공통 노트 */
+		var notesBtn = el('vrs-memo-noteb');
+		var notesPanel = el('vrs-memo-notes');
+		var notesListEl = el('vrs-memo-notes-list');
+		var notesEmptyEl = el('vrs-memo-notes-empty');
+		var notesCntEl = el('vrs-memo-notes-cnt');
+		var notesAddBtn = el('vrs-memo-notes-add');
+		var notesStEl = el('vrs-memo-notes-st');
+		var bkBtnEl = el('vrs-memo-bkb');
+		var bkBoxEl = el('vrs-memo-bk');
+
 		var KEY_OPEN = 'vrs:memo_open';
+		var KEY_AUTODEL = 'vrs:memo_autodel';
+		var KEY_UNDO = 'vrs:memo_undo:';
 		var MAX_ITEMS = 100;
 		var MAX_CHARS = 10000;
 		var MAX_LOC = 300;
+		var MAX_NOTES = 100;
+		var MAX_NOTE_TITLE = 200;
+		var MAX_NOTE_BODY = 20000;
+		var MAX_NOTE_NO = 999999;
 		var DEBOUNCE = 900;
 		var SVGNS = 'http://www.w3.org/2000/svg';
 
 		var items = [];      /* [{ id, loc, t, edit, at, fresh? }] — 최신이 앞(맨 위) */
+		/* v1.1.2: 게시판 공통 노트 — [{ id, no, title, body, at, updated, fresh? }] 번호 내림차순(큰 번호가 위) */
+		var notes = [];
+		var notesNextNo = 1;
+		var notesOpen = false, notesLoaded = false, notesLoadPromise = null;
+		var notesSaveTimer = 0, notesSaving = false, notesDirty = false, notesSaveAgain = false;
+		var notesWaiters = [];
+		var applyFooter = null;
 		var open = false, loaded = false, loadPromise = null;
 		var saveTimer = 0, saving = false, dirty = false, saveAgain = false;
 		var saveWaiters = [];   /* 저장이 끝나기를 기다리는 콜백 (게시글에 반영 전에 최신 메모를 먼저 저장) */
@@ -86,6 +120,12 @@
 		var selTimer = 0, scrollRaf = 0;
 		var selEventsOn = false;
 		var suppressCopy = false;   /* [메모판에 담기] 가 스스로 낸 copy 이벤트(클립보드 복사)를 onCopy 가 무시하게 */
+
+		/* v1.1.1: 반영한 메모 자동 삭제(기본 켜짐) · 직전 수정 되돌리기 */
+		var autoDel = true;
+		var canUndo = false, undoAt = 0, undoBusy = false;
+		var undoBtn = null;
+		try { if (window.localStorage.getItem(KEY_AUTODEL) === '0') autoDel = false; } catch (e) {}
 
 		/* ------------------------------------------------------------ 상태 표시 */
 		function setStatus(text, cls) {
@@ -95,7 +135,7 @@
 		}
 		function setCount() {
 			if (cntEl) cntEl.textContent = items.length + '개';
-			if (emptyEl) emptyEl.hidden = items.length > 0;
+			if (emptyEl) emptyEl.hidden = notesOpen || items.length > 0;
 		}
 		function genId() {
 			return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -411,7 +451,8 @@
 				loc: (it && typeof it.loc === 'string') ? it.loc : '',
 				t: (it && typeof it.t === 'string') ? it.t : '',
 				edit: (it && typeof it.edit === 'string') ? it.edit : '',
-				at: (it && Number(it.at)) ? Number(it.at) : 0
+				at: (it && Number(it.at)) ? Number(it.at) : 0,
+				del: (it && (it.del === true || Number(it.del) === 1)) ? true : false
 			};
 		}
 
@@ -430,6 +471,9 @@
 					items = (Array.isArray(json.items) ? json.items : []).map(normalize);
 					/* 최신순: 새 메모가 맨 위에 오게 시각 내림차순으로 세운다 */
 					items.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+					canUndo = !!json.can_undo;
+					undoAt = Number(json.undo_at) || 0;
+					updateUndoBtn();
 					loaded = true;
 					loadPromise = null;
 					render();
@@ -447,7 +491,7 @@
 			var out = [];
 			items.forEach(function (it) {
 				if (it.fresh && it.t === '' && it.edit === '') return;
-				out.push({ id: it.id, loc: it.loc || '', t: it.t, edit: it.edit || '', at: it.at });
+				out.push({ id: it.id, loc: it.loc || '', t: it.t, edit: it.edit || '', at: it.at, del: it.del ? 1 : 0 });
 			});
 			return out;
 		}
@@ -634,18 +678,49 @@
 			});
 			ta.addEventListener('blur', function () { flushSave(); });
 
-			/* 수정글 */
+			/* 수정글 — v1.1.1: [지우기] 를 체크하면 수정글을 비워 원문을 지운다(빈 문자열로 치환) */
+			var lbrow = document.createElement('div');
+			lbrow.className = 'vrs-memo-lbrow';
 			var lb2 = document.createElement('div');
 			lb2.className = 'vrs-memo-lb';
 			lb2.textContent = '수정글';
+			var dc = document.createElement('label');
+			dc.className = 'vrs-memo-dc';
+			dc.setAttribute('title', '체크하면 수정글을 비우고 원문을 빈칸으로 지웁니다');
+			var dcb = document.createElement('input');
+			dcb.type = 'checkbox';
+			dcb.className = 'vrs-memo-delchk';
+			dcb.checked = !!it.del;
+			var dct = document.createElement('span');
+			dct.textContent = '지우기 (비우면 삭제)';
+			dc.appendChild(dcb);
+			dc.appendChild(dct);
+			lbrow.appendChild(lb2);
+			lbrow.appendChild(dc);
 			var ea = document.createElement('textarea');
 			ea.className = 'vrs-memo-ta vrs-memo-edit';
 			ea.setAttribute('rows', '2');
 			ea.setAttribute('maxlength', String(MAX_CHARS));
 			ea.setAttribute('aria-label', '수정글');
-			ea.setAttribute('placeholder', '여기에 수정할 문장을 작성하세요...');
+			ea.setAttribute('placeholder', '여기에 수정할 문장을 작성하세요... (지우려면 [지우기] 체크)');
 			ea.value = it.edit;
+			ea.disabled = !!it.del;
+			dcb.addEventListener('change', function () {
+				it.del = !!dcb.checked;
+				it.fresh = false;
+				if (it.del) {
+					it.edit = '';
+					ea.value = '';
+					ea.disabled = true;
+				} else {
+					ea.disabled = false;
+				}
+				grow(ea);
+				closeApplyBox();
+				scheduleSave();
+			});
 			ea.addEventListener('input', function () {
+				if (it.del) { it.del = false; dcb.checked = false; ea.disabled = false; }
 				it.edit = ea.value;
 				it.fresh = false;
 				grow(ea);
@@ -656,7 +731,7 @@
 
 			wrap.appendChild(lb1);
 			wrap.appendChild(ta);
-			wrap.appendChild(lb2);
+			wrap.appendChild(lbrow);
 			wrap.appendChild(ea);
 
 			/* 하단: 시각 + 원문→수정 + 수정글 복사 */
@@ -668,6 +743,7 @@
 
 			var toEdit = mkAct('toedit', '원문→수정', null, false);
 			toEdit.addEventListener('click', function () {
+				if (it.del) { it.del = false; dcb.checked = false; ea.disabled = false; }
 				var cur = ea.value;
 				if (cur !== '' && cur !== ta.value && !window.confirm('수정글에 이미 쓴 내용이 있습니다. 원문으로 바꿀까요?')) {
 					try { ea.focus(); } catch (e) {}
@@ -724,6 +800,7 @@
 				t: t,
 				edit: edit,
 				at: Math.floor(Date.now() / 1000),
+				del: false,
 				fresh: (t === '' && edit === '')
 			};
 			/* 새 메모는 맨 위에 */
@@ -800,14 +877,22 @@
 		var applyBusy = false;
 		var checkSha = '';	/* 마지막 [본문 확인] 때 서버가 알려 준 본문 지문 — 반영할 때 되돌려 보내 그 사이 바뀜을 막는다 */
 
-		/* 원문(t)과 수정글이 모두 있고 서로 다른 항목만 반영 대상 */
+		/* 반영 대상인지 — 원문이 있고, 수정글이 다르거나 [지우기]를 체크했을 때(빈 수정글 = 삭제) */
+		function isApplyTarget(it) {
+			if (!it) return false;
+			if (it.fresh && it.t === '' && it.edit === '') return false;
+			var t = (it.t || '').trim();
+			if (t === '') return false;
+			if (it.del) return true;
+			var e = it.edit || '';
+			return (e !== '' && e.trim() !== t);
+		}
+
+		/* 원문(t)과 수정글이 모두 있고 서로 다른 항목, 또는 [지우기] 체크 항목 */
 		function applyTargets() {
 			var out = [];
 			items.forEach(function (it) {
-				if (it.fresh && it.t === '' && it.edit === '') return;
-				var t = (it.t || '').trim();
-				var e = (it.edit || '').trim();
-				if (t !== '' && e !== '' && t !== e) out.push(it);
+				if (isApplyTarget(it)) out.push(it);
 			});
 			return out;
 		}
@@ -817,17 +902,66 @@
 			var n = applyTargets().length;
 			applyBtn.disabled = applyBusy || n === 0;
 			applyBtn.setAttribute('title', n === 0
-				? '반영할 메모가 없습니다 — 원문과 수정글을 모두 적어 주세요'
-				: '메모의 원문을 게시글 본문에서 찾아 수정글로 바꿉니다');
+				? '반영할 메모가 없습니다 — 수정글을 적거나 [지우기]를 체크해 주세요'
+				: '메모의 원문을 게시글 본문에서 찾아 수정글로 바꿉니다([지우기]는 빈칸으로)');
 		}
 
-		function applyPayload(list) {
-			return list.map(function (it) { return { id: it.id, t: it.t, edit: it.edit }; });
+		function applyPayload(list, mode) {
+			return list.map(function (it) {
+				var o = { id: it.id, t: it.t, edit: it.edit };
+				if (mode === 'only' && it.only_line !== undefined) {
+					o.only_line = it.only_line;
+					o.only_index = it.only_index;
+				}
+				return o;
+			});
 		}
 
 		function clip(s, n) {
 			s = (s || '').replace(/\s+/g, ' ').trim();
 			return (s.length <= n) ? s : (s.slice(0, n - 1) + '…');
+		}
+
+		/* 위치(loc) 끝의 "N째 줄" 또는 "N~M째 줄" 에서 첫 줄 번호 (없으면 0) */
+		function locLineOf(loc) {
+			var m = String(loc || '').match(/(\d+)(?:\s*~\s*\d+)?\s*째\s*줄\s*$/);
+			return m ? parseInt(m[1], 10) : 0;
+		}
+
+		/* 여러 곳 일치할 때 '지금 부분'(메모를 담은 줄)이 몇 번째 일치인지.
+		   기록한 줄과 같은 줄이 있으면 그곳, 없으면 가장 가까운 줄, 줄 기록이 없으면 첫 번째 */
+		function pickCurrentMatch(loc, lines) {
+			var want = locLineOf(loc);
+			if (!lines || !lines.length) return { idx: -1, exact: false, want: want };
+			if (want > 0) {
+				var i;
+				for (i = 0; i < lines.length; i++) { if (Number(lines[i]) === want) return { idx: i, exact: true, want: want }; }
+				var best = -1, bd = Infinity;
+				for (i = 0; i < lines.length; i++) {
+					var ln = Number(lines[i]) || 0;
+					if (ln <= 0) continue;
+					var d = Math.abs(ln - want);
+					if (d < bd) { bd = d; best = i; }
+				}
+				if (best >= 0) return { idx: best, exact: false, want: want };
+			}
+			return { idx: 0, exact: true, want: want };
+		}
+
+		/* "12, 47(지금), 103째 줄" — 지금 부분만 강조해 그린다 */
+		function appendLineList(el, lines, curIdx) {
+			for (var i = 0; i < lines.length; i++) {
+				if (i > 0) el.appendChild(document.createTextNode(', '));
+				if (i === curIdx) {
+					var sp = document.createElement('span');
+					sp.className = 'is-cur';
+					sp.textContent = String(lines[i]) + '(지금)';
+					el.appendChild(sp);
+				} else {
+					el.appendChild(document.createTextNode(String(lines[i])));
+				}
+			}
+			el.appendChild(document.createTextNode('째 줄'));
 		}
 
 		function mkApplyBtn(label, cls, fn) {
@@ -879,6 +1013,17 @@
 					var tx = document.createElement('span');
 					tx.className = 'vrs-memo-bk-tx';
 					tx.textContent = b.at + ' · ' + fmtSize(b.size);
+					var bts = document.createElement('span');
+					bts.className = 'vrs-memo-bk-btns';
+					var rest = document.createElement('button');
+					rest.type = 'button';
+					rest.className = 'vrs-btn vrs-btn-sm vrs-memo-bk-rest';
+					rest.textContent = '복원';
+					rest.setAttribute('title', '이 백업 시점의 본문으로 되돌립니다');
+					rest.addEventListener('click', function () {
+						if (!window.confirm('이 백업(' + b.at + ') 시점의 본문으로 되돌릴까요?\n지금 본문은 새 백업으로 저장됩니다.')) return;
+						restoreBackup(b.name);
+					});
 					var del = document.createElement('button');
 					del.type = 'button';
 					del.className = 'vrs-btn vrs-btn-sm vrs-memo-bk-del';
@@ -886,8 +1031,10 @@
 					del.addEventListener('click', function () {
 						call({ action: 'backup_delete', name: b.name }, '백업 1개를 지웠습니다');
 					});
+					bts.appendChild(rest);
+					bts.appendChild(del);
 					row.appendChild(tx);
-					row.appendChild(del);
+					row.appendChild(bts);
 					listEl.appendChild(row);
 				});
 				if (!items.length) {
@@ -927,7 +1074,8 @@
 				var willOpen = box.hidden;
 				box.hidden = !willOpen;
 				btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-				if (willOpen) call({ action: 'backups' }, '');
+				/* v1.1.2: [노트] 와 [백업] 은 서로 배타적 — 백업을 열면 노트를 닫는다 */
+				if (willOpen) { closeNotes(); call({ action: 'backups' }, ''); }
 			});
 			pruneBtn.addEventListener('click', function () {
 				if (window.confirm('최근 5개만 남기고 나머지 백업을 지울까요?\n지운 백업은 되돌릴 수 없습니다.')) call({ action: 'backup_prune', keep: 5 }, '오래된 백업을 지웠습니다');
@@ -947,6 +1095,35 @@
 			var ft = document.createElement('div');
 			ft.className = 'vrs-memo-ft';
 			ft.id = 'vrs-memo-ft';
+
+			/* v1.1.1: 반영한 메모 자동 삭제 옵션 + 직전 수정 되돌리기 */
+			var opts = document.createElement('div');
+			opts.className = 'vrs-memo-opts';
+			var lbl = document.createElement('label');
+			lbl.className = 'vrs-memo-chk';
+			lbl.setAttribute('title', '체크하면 게시글에 반영된 메모를 메모판에서 자동으로 지웁니다. 끄면 반영한 메모도 남습니다.');
+			var chk = document.createElement('input');
+			chk.type = 'checkbox';
+			chk.id = 'vrs-memo-autodel';
+			chk.checked = autoDel;
+			chk.addEventListener('change', function () {
+				autoDel = !!chk.checked;
+				try { window.localStorage.setItem(KEY_AUTODEL, autoDel ? '1' : '0'); } catch (e) {}
+				toast(autoDel ? '반영한 메모는 자동으로 지웁니다' : '반영한 메모는 남겨 둡니다');
+			});
+			var csp = document.createElement('span');
+			csp.textContent = '반영한 메모 자동 삭제';
+			lbl.appendChild(chk);
+			lbl.appendChild(csp);
+			var ub = document.createElement('button');
+			ub.type = 'button';
+			ub.id = 'vrs-memo-undo';
+			ub.className = 'vrs-btn vrs-btn-sm vrs-memo-undo';
+			ub.textContent = '↩ 직전 수정 되돌리기';
+			ub.addEventListener('click', onUndoClick);
+			opts.appendChild(lbl);
+			opts.appendChild(ub);
+			ft.appendChild(opts);
 
 			var box = document.createElement('div');
 			box.className = 'vrs-memo-ap';
@@ -989,12 +1166,15 @@
 			ft.appendChild(b);
 
 			panel.appendChild(ft);
+			applyFooter = ft;
 			applyBtn = b;
 			applyBox = box;
 			applyListEl = listEl2;
 			applyNoteEl = noteEl;
 			applyBtnsEl = btnsEl;
+			undoBtn = ub;
 			updateApplyBtn();
+			updateUndoBtn();
 		}
 
 		function showApplyBox(list, results) {
@@ -1006,8 +1186,9 @@
 			if (applyBtnsEl) applyBtnsEl.textContent = '';
 			if (applyNoteEl) { applyNoteEl.textContent = ''; applyNoteEl.hidden = true; }
 
-			var all = [], singles = [];
-			var singlePlaces = 0, totalPlaces = 0, hasMulti = false, notFound = 0;
+			var all = [], singles = [], onlyList = [];
+			var singlePlaces = 0, totalPlaces = 0, hasMulti = false, notFound = 0, multiCount = 0;
+			var notes = [];
 
 			(results || []).forEach(function (r) {
 				if (!r || !r.status) return;
@@ -1015,41 +1196,73 @@
 					if (r.status === 'not_found') notFound++;
 					return;
 				}
+				var src = byId[r.id] || { id: r.id, t: r.t, edit: r.edit, loc: '', del: r.edit === '' };
+				var lines = Array.isArray(r.lines) ? r.lines : [];
+				var pick = (r.status === 'multi') ? pickCurrentMatch(src.loc, lines) : { idx: 0, exact: true, want: 0 };
+				if (r.status === 'multi' && !pick.exact && pick.want > 0) {
+					notes.push('기록한 ' + pick.want + '째 줄과 맞는 곳이 없어 가장 가까운 ' + ((pick.idx >= 0 && lines[pick.idx]) ? lines[pick.idx] : '?') + '째 줄을 지금 부분으로 봤습니다.');
+				}
 				var row = document.createElement('div');
 				row.className = 'vrs-memo-ap-row' + (r.status === 'multi' ? ' is-multi' : '');
+				var main = document.createElement('div');
+				main.className = 'vrs-memo-ap-main';
 				var tx = document.createElement('span');
 				tx.className = 'vrs-memo-ap-tx';
-				tx.textContent = '‘' + clip(r.t, 20) + '’ → ‘' + clip(r.edit, 20) + '’';
-				tx.setAttribute('title', r.t + ' → ' + r.edit);
+				var isDel = (r.edit === '');
+				var isSp = (!isDel && String(r.edit).trim() === '');
+				tx.textContent = '‘' + clip(r.t, 20) + '’ → ' + (isDel ? '(삭제)' : (isSp ? '(공백으로)' : '‘' + clip(r.edit, 20) + '’'));
+				tx.setAttribute('title', r.t + ' → ' + (isDel ? '(삭제)' : (isSp ? '(공백으로)' : r.edit)));
 				var ct = document.createElement('span');
 				ct.className = 'vrs-memo-ap-ct';
 				ct.textContent = r.count + '곳 일치';
-				row.appendChild(tx);
-				row.appendChild(ct);
+				main.appendChild(tx);
+				main.appendChild(ct);
+				row.appendChild(main);
+				if (lines.length) {
+					var ln = document.createElement('div');
+					ln.className = 'vrs-memo-ap-ln';
+					if (r.status === 'multi') appendLineList(ln, lines, pick.idx);
+					else ln.textContent = String(lines[0]) + '째 줄';
+					row.appendChild(ln);
+				}
 				if (applyListEl) applyListEl.appendChild(row);
 
-				var target = byId[r.id] || { id: r.id, t: r.t, edit: r.edit };
+				var target = { id: src.id, t: r.t, edit: r.edit, del: (!!src.del || isDel) };
 				all.push(target);
 				totalPlaces += r.count;
-				if (r.status === 'single') { singles.push(target); singlePlaces += r.count; }
-				else hasMulti = true;
+				if (r.status === 'single') {
+					singles.push(target);
+					singlePlaces += r.count;
+					onlyList.push(target);
+				} else {
+					hasMulti = true;
+					multiCount++;
+					onlyList.push({
+						id: target.id, t: target.t, edit: target.edit, del: target.del,
+						only_line: (pick.idx >= 0 && lines[pick.idx]) ? Number(lines[pick.idx]) : 0,
+						only_index: (pick.idx >= 0 ? pick.idx : 0)
+					});
+				}
 			});
 
 			if (!all.length) return;
 
-			if (notFound > 0 && applyNoteEl) {
+			if (notFound > 0) notes.push('본문에서 찾지 못한 항목 ' + notFound + '개는 건너뜁니다.');
+			if (notes.length && applyNoteEl) {
 				applyNoteEl.hidden = false;
-				applyNoteEl.textContent = '본문에서 찾지 못한 항목 ' + notFound + '개는 건너뜁니다.';
+				applyNoteEl.textContent = notes.join(' ');
 			}
 
 			if (applyBtnsEl) {
 				if (hasMulti) {
-					applyBtnsEl.appendChild(mkApplyBtn('전체 수정 (' + totalPlaces + '곳 반영)', 'vrs-btn-accent vrs-memo-ap-go', function () { doApply(all, true); }));
+					applyBtnsEl.appendChild(mkApplyBtn('전체 수정 (' + totalPlaces + '곳 반영)', 'vrs-btn-accent vrs-memo-ap-go', function () { doApply(all, 'all'); }));
+					var onlyPlaces = singlePlaces + multiCount;
+					applyBtnsEl.appendChild(mkApplyBtn('지금 부분만 수정 (' + onlyPlaces + '곳)', 'vrs-btn-quiet vrs-memo-ap-sub', function () { doApply(onlyList, 'only'); }));
 					if (singlePlaces > 0) {
-						applyBtnsEl.appendChild(mkApplyBtn('1곳 일치만 (' + singlePlaces + '곳)', 'vrs-btn-quiet vrs-memo-ap-sub', function () { doApply(singles, false); }));
+						applyBtnsEl.appendChild(mkApplyBtn('1곳 일치만 (' + singlePlaces + '곳)', 'vrs-btn-quiet vrs-memo-ap-sub', function () { doApply(singles, 'singles'); }));
 					}
 				} else {
-					applyBtnsEl.appendChild(mkApplyBtn('게시글에 반영 (' + totalPlaces + '곳)', 'vrs-btn-accent vrs-memo-ap-go', function () { doApply(all, false); }));
+					applyBtnsEl.appendChild(mkApplyBtn('게시글에 반영 (' + totalPlaces + '곳)', 'vrs-btn-accent vrs-memo-ap-go', function () { doApply(all, 'all'); }));
 				}
 				applyBtnsEl.appendChild(mkApplyBtn('취소', 'vrs-btn-quiet vrs-memo-ap-cancel', closeApplyBox));
 			}
@@ -1125,6 +1338,170 @@
 				var bs = applyBtnsEl.querySelectorAll('button');
 				for (var i = 0; i < bs.length; i++) bs[i].disabled = applyBusy;
 			}
+			updateUndoBtn();
+		}
+
+		/* ------------------------------------------------------------ 직전 수정 되돌리기 (v1.1.1) */
+		function updateUndoBtn() {
+			if (!undoBtn) return;
+			undoBtn.disabled = undoBusy || applyBusy || !canUndo;
+			undoBtn.setAttribute('title', canUndo
+				? ('메모판으로 본문을 고치기 직전 상태로 되돌립니다' + (undoAt ? ' (' + fmtTime(undoAt) + ' 이전)' : ''))
+				: '되돌릴 수정이 없습니다 — 메모판으로 게시글을 반영한 뒤에 쓸 수 있습니다');
+		}
+
+		function reloadSoon(delay) {
+			window.setTimeout(function () { try { window.location.reload(); } catch (e) {} }, typeof delay === 'number' ? delay : 1200);
+		}
+
+		/* 자동 삭제한 메모를 되돌리기에 대비해 잠시 기억 (localStorage vrs:memo_undo:<srl>) */
+		function storeUndoSnapshot(removed) {
+			if (!removed || !removed.length) return;
+			try {
+				var key = KEY_UNDO + String(cfg.srl);
+				var saved = [];
+				var raw = window.localStorage.getItem(key);
+				if (raw) {
+					var old = JSON.parse(raw);
+					if (old && Array.isArray(old.items)) saved = old.items;
+				}
+				var seen = {};
+				saved.forEach(function (x) { if (x && x.id) seen[x.id] = 1; });
+				removed.forEach(function (it) {
+					if (!it || !it.id || seen[it.id]) return;
+					saved.unshift({ id: it.id, loc: it.loc || '', t: it.t || '', edit: it.edit || '', at: it.at || 0, del: it.del ? 1 : 0 });
+					seen[it.id] = 1;
+				});
+				window.localStorage.setItem(key, JSON.stringify({ at: Date.now(), items: saved.slice(0, MAX_ITEMS) }));
+			} catch (e) {}
+		}
+		function takeUndoSnapshot() {
+			try {
+				var key = KEY_UNDO + String(cfg.srl);
+				var raw = window.localStorage.getItem(key);
+				if (!raw) return [];
+				window.localStorage.removeItem(key);
+				var o = JSON.parse(raw);
+				return (o && Array.isArray(o.items)) ? o.items : [];
+			} catch (e) { return []; }
+		}
+		/* 되돌리기 성공 뒤 자동 삭제했던 메모를 메모판에 다시 넣는다. 넣은 개수를 돌려준다 */
+		function restoreMemoSnapshot() {
+			var saved = takeUndoSnapshot();
+			if (!saved.length) return 0;
+			var have = {};
+			items.forEach(function (it) { have[it.id] = 1; });
+			var added = 0;
+			saved.forEach(function (x) {
+				if (!x || !x.id || have[x.id]) return;
+				var it = normalize(x);
+				it.fresh = false;
+				items.push(it);
+				have[it.id] = 1;
+				added++;
+			});
+			if (added) {
+				items.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
+				render();
+				scheduleSave(0);
+			}
+			return added;
+		}
+
+		/* 반영 결과 중 그 항목의 모든 곳(replaced >= count)을 다 바꾼 것만 자동 삭제 대상.
+		   '지금 부분만 수정'(replaced 1 < count)은 남은 곳이 있어 메모를 그대로 둔다 */
+		function fullyAppliedIds(results) {
+			var ids = {};
+			(results || []).forEach(function (r) {
+				if (!r) return;
+				var cnt = Number(r.count) || 0;
+				var rep = Number(r.replaced) || 0;
+				if (rep > 0 && cnt > 0 && rep >= cnt) ids[r.id] = 1;
+			});
+			return ids;
+		}
+
+		function onUndoClick() {
+			if (undoBusy || applyBusy) return;
+			if (!canUndo) { toast('되돌릴 수정이 없습니다'); return; }
+			if (!window.confirm('메모판으로 수정하기 직전 본문으로 되돌릴까요?\n지금 본문은 백업에 저장되고, 되돌린 뒤 새로고침됩니다.')) return;
+			undoBusy = true;
+			setApplyBusy(true);
+			updateUndoBtn();
+			setStatus('되돌리는 중…', 'is-save');
+			request(cfg.api, { method: 'POST', json: { action: 'undo', srl: Number(cfg.srl) } })
+				.then(function (res) {
+					if (!res.ok) {
+						return res.json().catch(function () { return null; }).then(function (j) {
+							throw new Error((j && j.message) || ('HTTP ' + res.status));
+						});
+					}
+					return res.json();
+				})
+				.then(function (json) {
+					if (!json || !json.ok) throw new Error((json && json.message) || '되돌리지 못했습니다');
+					undoBusy = false;
+					setApplyBusy(false);
+					canUndo = false;
+					updateUndoBtn();
+					if (!json.changed) {
+						setStatus('서버에 저장됨', 'is-ok');
+						toast(json.message || '이미 되돌려진 상태입니다');
+						return;
+					}
+					var added = restoreMemoSnapshot();
+					setStatus('되돌렸습니다', 'is-ok');
+					toast('메모판으로 수정하기 직전으로 되돌렸습니다' + (added ? ' (메모 ' + added + '개 복원)' : '') + '. 새로고침합니다.');
+					if (added) whenSaved(function (ok) { reloadSoon(ok ? 120 : 900); });
+					else reloadSoon(1200);
+				})
+				.catch(function (err) {
+					undoBusy = false;
+					setApplyBusy(false);
+					updateUndoBtn();
+					setStatus('되돌리기 실패 — ' + ((err && err.message) || '다시 시도해 주세요'), 'is-err');
+					toast('되돌리지 못했습니다');
+				});
+		}
+
+		/* 백업 목록의 [복원] — 그 백업 시점의 본문으로 되돌린다 */
+		function restoreBackup(name) {
+			if (undoBusy || applyBusy || !name) return;
+			undoBusy = true;
+			setApplyBusy(true);
+			updateUndoBtn();
+			setStatus('백업으로 되돌리는 중…', 'is-save');
+			request(cfg.api, { method: 'POST', json: { action: 'restore', srl: Number(cfg.srl), name: name } })
+				.then(function (res) {
+					if (!res.ok) {
+						return res.json().catch(function () { return null; }).then(function (j) {
+							throw new Error((j && j.message) || ('HTTP ' + res.status));
+						});
+					}
+					return res.json();
+				})
+				.then(function (json) {
+					if (!json || !json.ok) throw new Error((json && json.message) || '백업으로 되돌리지 못했습니다');
+					undoBusy = false;
+					setApplyBusy(false);
+					canUndo = false;
+					updateUndoBtn();
+					if (!json.changed) {
+						setStatus('서버에 저장됨', 'is-ok');
+						toast(json.message || '이미 그 상태입니다');
+						return;
+					}
+					setStatus('되돌렸습니다', 'is-ok');
+					toast('백업 시점의 본문으로 되돌렸습니다. 새로고침합니다.');
+					reloadSoon(1200);
+				})
+				.catch(function (err) {
+					undoBusy = false;
+					setApplyBusy(false);
+					updateUndoBtn();
+					setStatus('복원 실패 — ' + ((err && err.message) || '다시 시도해 주세요'), 'is-err');
+					toast('백업으로 되돌리지 못했습니다');
+				});
 		}
 
 		/* v0.3.2: 반영(수정) 뒤 새로고침되면 수정한 곳으로 돌아가도록, 반영 직전에 수정 대상의 화면 위치를 기억한다.
@@ -1206,11 +1583,12 @@
 			try { window.sessionStorage.setItem('vrs:memo_focus', JSON.stringify(focus)); } catch (e) {}
 		}
 
-		function doApply(targets, allowAll) {
-			if (applyBusy || !targets.length) return;
+		function doApply(targets, mode) {
+			if (applyBusy || undoBusy || !targets.length) return;
+			var allowAll = (mode === 'all');
 			setApplyBusy(true);
 			setStatus('게시글에 반영하는 중…', 'is-save');
-			request(cfg.api, { method: 'POST', json: { action: 'apply', srl: Number(cfg.srl), allow_all: !!allowAll, sha1: checkSha, items: applyPayload(targets) } })
+			request(cfg.api, { method: 'POST', json: { action: 'apply', srl: Number(cfg.srl), allow_all: allowAll, sha1: checkSha, items: applyPayload(targets, mode) } })
 				.then(function (res) {
 					if (!res.ok) {
 						return res.json().catch(function () { return null; }).then(function (j) {
@@ -1231,15 +1609,455 @@
 					closeApplyBox();
 					/* 반영된 곳(수정한 곳)의 화면 위치를 기억해 두면 새로고침 뒤 그 자리로 돌아간다 */
 					try { saveMemoFocus(targets); } catch (e) {}
+					/* v1.1.1: [반영한 메모 자동 삭제] 가 켜져 있으면 모든 곳을 다 바꾼 메모를 메모판에서 지운다.
+					   '지금 부분만 수정' 처럼 일부만 바꾼 메모는 남은 곳이 있어 그대로 둔다. */
+					var removed = [];
+					if (autoDel) {
+						var done = fullyAppliedIds(json.results || []);
+						items = items.filter(function (it) {
+							if (!done[it.id]) return true;
+							removed.push(it);
+							var c = listEl.querySelector('.vrs-memo-it[data-id="' + String(it.id).replace(/[^a-zA-Z0-9_-]/g, '') + '"]');
+							if (c && c.parentNode) c.parentNode.removeChild(c);
+							return false;
+						});
+						if (removed.length) {
+							storeUndoSnapshot(removed);
+							setCount();
+							updateApplyBtn();
+							scheduleSave(0);
+						}
+					}
 					setStatus('반영됨 (' + json.changed + '곳)', 'is-ok');
-					toast('게시글에 반영됐습니다 (' + json.changed + '곳). 새로고침합니다.');
-					window.setTimeout(function () { try { window.location.reload(); } catch (e) {} }, 1300);
+					toast('게시글에 반영됐습니다 (' + json.changed + '곳)' + (removed.length ? ' · 메모 ' + removed.length + '개 자동 삭제' : '') + '. 새로고침합니다.');
+					if (removed.length) whenSaved(function (ok) { reloadSoon(ok ? 120 : 900); });
+					else reloadSoon(1300);
 				})
 				.catch(function (err) {
 					setApplyBusy(false);
 					setStatus('반영 실패 — ' + ((err && err.message) || '다시 시도해 주세요'), 'is-err');
 					toast('게시글에 반영하지 못했습니다');
 				});
+		}
+
+		/* ------------------------------------------------------------ 게시판 공통 노트 (v1.1.2)
+		   게시글 하나가 아니라 게시판 하나에 붙는 자유 노트. 어느 회차를 열어도 같은 노트를 본다.
+		   - [노트] 버튼으로 열고 닫는다([백업] 과 서로 배타적). 열려 있으면 수정 메모 목록·하단 반영 푸터를 숨긴다.
+		   - 번호(no): 새 노트는 notesNextNo(서버 next_no)를 받아 #1, #2 … 로 늘어난다. 중간 노트를 지워도 번호는 밀리거나
+		     다시 쓰이지 않는다. 번호 배지로 직접 고칠 수도 있고, 겹치면 다른 노트가 쓰는 번호라며 되돌린다(서버도 보정).
+		   - 목록은 번호 내림차순(큰 번호 = 새 노트가 맨 위).
+		   - 입력이 0.9초 멈추거나 blur 되면 notes_save 로 자동 저장한다. 빈 새 노트(제목·내용 둘 다 빔)는 저장하지 않는다.
+		   - [게시글에 반영]·자동 삭제·되돌리기와 완전히 분리돼 있다(notes 배열과 items 배열을 섞지 않는다).
+		   - 글자는 항상 textContent / .value 로만 다룬다. */
+
+		function setNotesStatus(text, cls) {
+			if (!notesStEl) return;
+			notesStEl.textContent = text || '';
+			notesStEl.className = 'vrs-memo-notes-st' + (cls ? ' ' + cls : '');
+		}
+		function genNoteId() {
+			return 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+		}
+		function normalizeNote(it) {
+			return {
+				id: (it && it.id) ? String(it.id) : genNoteId(),
+				no: (it && Number(it.no) > 0) ? Math.floor(Number(it.no)) : 0,
+				title: (it && typeof it.title === 'string') ? it.title.slice(0, MAX_NOTE_TITLE) : '',
+				body: (it && typeof it.body === 'string') ? it.body.slice(0, MAX_NOTE_BODY) : '',
+				at: (it && Number(it.at)) ? Number(it.at) : 0,
+				updated: (it && Number(it.updated)) ? Number(it.updated) : ((it && Number(it.at)) ? Number(it.at) : 0),
+				fresh: false
+			};
+		}
+		function noteIsBlank(n) {
+			return !n || (String(n.title || '') === '' && String(n.body || '') === '');
+		}
+		function notesSort() {
+			notes.sort(function (a, b) {
+				return ((b.no || 0) - (a.no || 0)) || ((b.updated || 0) - (a.updated || 0));
+			});
+		}
+		function nextNoFromNotes() {
+			var mx = 0;
+			for (var i = 0; i < notes.length; i++) { if ((notes[i].no || 0) > mx) mx = notes[i].no || 0; }
+			return mx + 1;
+		}
+		function visibleNotesCount() {
+			var n = 0;
+			for (var i = 0; i < notes.length; i++) { if (!(notes[i].fresh && noteIsBlank(notes[i]))) n++; }
+			return n;
+		}
+		function updateNotesCount() {
+			if (notesCntEl) notesCntEl.textContent = visibleNotesCount() + '개';
+			if (notesEmptyEl) notesEmptyEl.hidden = notes.length > 0;
+		}
+		function growNotesAll() {
+			if (!notesListEl) return;
+			var tas = notesListEl.querySelectorAll('.vrs-note-body');
+			for (var i = 0; i < tas.length; i++) grow(tas[i]);
+		}
+		function notesPayload() {
+			/* ＋ 새 노트로 막 추가해 아직 아무것도 안 쓴 빈 노트는 서버로 보내지 않는다 */
+			var out = [];
+			notes.forEach(function (n) {
+				if (n.fresh && noteIsBlank(n)) return;
+				out.push({
+					id: n.id,
+					no: (n.no > 0 ? Math.floor(n.no) : 0),
+					title: n.title || '',
+					body: n.body || '',
+					at: n.at || 0,
+					updated: n.updated || 0
+				});
+			});
+			return out;
+		}
+		function loadNotes() {
+			if (notesLoaded) return Promise.resolve();
+			if (notesLoadPromise) return notesLoadPromise;
+			setNotesStatus('불러오는 중…', 'is-save');
+			notesLoadPromise = request(cfg.api, { method: 'POST', json: { action: 'notes_get', srl: Number(cfg.srl) } })
+				.then(function (res) {
+					if (res.status === 401 || res.status === 403) throw new Error('권한이 없습니다');
+					return res.json().catch(function () { return null; }).then(function (j) {
+						if (!res.ok || !j || !j.ok) throw new Error((j && j.message) || ('HTTP ' + res.status));
+						return j;
+					});
+				})
+				.then(function (json) {
+					notes = (Array.isArray(json.notes) ? json.notes : []).map(normalizeNote);
+					notesNextNo = (Number(json.next_no) > 0) ? Math.floor(Number(json.next_no)) : nextNoFromNotes();
+					notesSort();
+					notesLoaded = true;
+					notesLoadPromise = null;
+					renderNotes();
+					setNotesStatus('서버에 저장됨', 'is-ok');
+				})
+				.catch(function (err) {
+					notesLoadPromise = null;
+					setNotesStatus((err && err.message) || '불러오지 못했습니다', 'is-err');
+				});
+			return notesLoadPromise;
+		}
+		function scheduleNotesSave(delay) {
+			notesDirty = true;
+			setNotesStatus('저장 중…', 'is-save');
+			clearTimeout(notesSaveTimer);
+			notesSaveTimer = window.setTimeout(notesSaveNow, typeof delay === 'number' ? delay : DEBOUNCE);
+		}
+		function flushNotesSave() {
+			if (!notesDirty) return;
+			clearTimeout(notesSaveTimer);
+			notesSaveNow();
+		}
+		function resolveNotesWaiters(ok) {
+			var w = notesWaiters;
+			notesWaiters = [];
+			for (var i = 0; i < w.length; i++) { try { w[i](ok); } catch (e) {} }
+		}
+		function orderNoteCards() {
+			if (!notesListEl) return;
+			var map = {};
+			var cards = notesListEl.querySelectorAll('.vrs-note-card');
+			for (var i = 0; i < cards.length; i++) {
+				var id = cards[i].getAttribute('data-id');
+				if (id) map[id] = cards[i];
+			}
+			for (var j = 0; j < notes.length; j++) {
+				var c = map[notes[j].id];
+				if (c) notesListEl.appendChild(c);
+			}
+		}
+		function applyServerNotes(list) {
+			/* 서버가 번호를 보정했다면(중복 no 등) 화면 배지·순서에 반영한다 */
+			var byId = {};
+			for (var i = 0; i < list.length; i++) { if (list[i] && list[i].id) byId[list[i].id] = list[i]; }
+			var corrected = 0;
+			notes.forEach(function (n) {
+				var sv = byId[n.id];
+				if (!sv) return;
+				var sno = Number(sv.no);
+				if (sno > 0 && sno !== n.no) { n.no = Math.floor(sno); corrected++; }
+				if (Number(sv.at) > 0 && !n.at) n.at = Number(sv.at);
+				if (Number(sv.updated) > 0) n.updated = Number(sv.updated);
+			});
+			if (corrected) {
+				notesSort();
+				orderNoteCards();
+				updateNotesCount();
+				toast('겹친 번호를 빈 번호로 바꿨습니다');
+			}
+		}
+		function notesSaveNow() {
+			if (notesSaving) { notesSaveAgain = true; return; }
+			if (!notesLoaded) { notesDirty = true; return; }
+			notesSaving = true;
+			notesDirty = false;
+			setNotesStatus('저장 중…', 'is-save');
+			request(cfg.api, { method: 'POST', json: { action: 'notes_save', srl: Number(cfg.srl), next_no: notesNextNo, notes: notesPayload() } })
+				.then(function (res) {
+					if (!res.ok) {
+						return res.json().catch(function () { return null; }).then(function (j) {
+							throw new Error((j && j.message) || ('HTTP ' + res.status));
+						});
+					}
+					return res.json();
+				})
+				.then(function (json) {
+					if (!json || !json.ok) throw new Error((json && json.message) || '저장하지 못했습니다');
+					notesSaving = false;
+					if (Array.isArray(json.notes)) applyServerNotes(json.notes);
+					if (Number(json.next_no) > notesNextNo) notesNextNo = Math.floor(Number(json.next_no));
+					setNotesStatus('저장됨', 'is-ok');
+					if (notesSaveAgain || notesDirty) { notesSaveAgain = false; notesSaveNow(); }
+					else resolveNotesWaiters(true);
+				})
+				.catch(function (err) {
+					notesSaving = false;
+					notesDirty = true;
+					notesSaveAgain = false;
+					setNotesStatus('저장 안 됨 — ' + ((err && err.message) || '다시 시도해 주세요'), 'is-err');
+					resolveNotesWaiters(false);
+				});
+		}
+		function noteTimeText(n) {
+			return fmtTime((n && (n.updated || n.at)) || 0);
+		}
+		function createNoteCard(n) {
+			var wrap = document.createElement('div');
+			wrap.className = 'vrs-note-card';
+			wrap.setAttribute('data-id', n.id);
+
+			/* 상단: 번호 배지(#N — 직접 고칠 수 있는 입력칸) + 제목 */
+			var hdEl = document.createElement('div');
+			hdEl.className = 'vrs-note-hd';
+			var noWrap = document.createElement('label');
+			noWrap.className = 'vrs-note-no';
+			noWrap.setAttribute('title', '노트 번호 — 직접 바꿀 수 있습니다');
+			var hashSp = document.createElement('span');
+			hashSp.className = 'vrs-note-no-hash';
+			hashSp.setAttribute('aria-hidden', 'true');
+			hashSp.textContent = '#';
+			var noIn = document.createElement('input');
+			noIn.type = 'number';
+			noIn.className = 'vrs-note-no-in';
+			noIn.setAttribute('min', '1');
+			noIn.setAttribute('max', String(MAX_NOTE_NO));
+			noIn.setAttribute('step', '1');
+			noIn.setAttribute('inputmode', 'numeric');
+			noIn.setAttribute('aria-label', '노트 번호');
+			noIn.value = String(n.no || 1);
+			noWrap.appendChild(hashSp);
+			noWrap.appendChild(noIn);
+
+			var titleIn = document.createElement('input');
+			titleIn.type = 'text';
+			titleIn.className = 'vrs-note-title';
+			titleIn.setAttribute('maxlength', String(MAX_NOTE_TITLE));
+			titleIn.setAttribute('placeholder', '제목 (선택 — 예: 7장 五화 전개)');
+			titleIn.setAttribute('aria-label', '노트 제목');
+			titleIn.value = n.title || '';
+
+			hdEl.appendChild(noWrap);
+			hdEl.appendChild(titleIn);
+			wrap.appendChild(hdEl);
+
+			var bodyTa = document.createElement('textarea');
+			bodyTa.className = 'vrs-note-body';
+			bodyTa.setAttribute('rows', '3');
+			bodyTa.setAttribute('maxlength', String(MAX_NOTE_BODY));
+			bodyTa.setAttribute('placeholder', '앞으로의 전개나 떠오른 문구를 적어 두세요.');
+			bodyTa.setAttribute('aria-label', '노트 내용');
+			bodyTa.value = n.body || '';
+			wrap.appendChild(bodyTa);
+
+			var ftEl = document.createElement('div');
+			ftEl.className = 'vrs-note-ft';
+			var tm = document.createElement('span');
+			tm.className = 'vrs-note-time';
+			tm.textContent = noteTimeText(n);
+			var cp = document.createElement('button');
+			cp.type = 'button';
+			cp.className = 'vrs-note-act vrs-note-copy';
+			cp.setAttribute('title', '노트 내용을 클립보드에 복사합니다');
+			cp.appendChild(icon('vrs-i-copy', 13));
+			var cpTx = document.createElement('span');
+			cpTx.className = 'vrs-note-act-tx';
+			cpTx.textContent = '복사';
+			cp.appendChild(cpTx);
+			var del = document.createElement('button');
+			del.type = 'button';
+			del.className = 'vrs-note-act vrs-note-del is-del';
+			del.setAttribute('title', '노트 삭제');
+			del.appendChild(icon('vrs-i-trash', 13));
+			var dlTx = document.createElement('span');
+			dlTx.className = 'vrs-note-act-tx';
+			dlTx.textContent = '삭제';
+			del.appendChild(dlTx);
+			ftEl.appendChild(tm);
+			ftEl.appendChild(cp);
+			ftEl.appendChild(del);
+			wrap.appendChild(ftEl);
+
+			function touch() {
+				n.fresh = false;
+				n.updated = Math.floor(Date.now() / 1000);
+				tm.textContent = noteTimeText(n);
+			}
+
+			var prevNo = n.no;
+			function commitNo() {
+				var rawNo = String(noIn.value || '').replace(/[^\d]/g, '');
+				var v = rawNo === '' ? 0 : parseInt(rawNo, 10);
+				if (!(v > 0) || v > MAX_NOTE_NO) {
+					noIn.value = String(prevNo);
+					setNotesStatus('번호는 1~' + MAX_NOTE_NO + ' 사이 숫자로 넣어 주세요', 'is-err');
+					return;
+				}
+				if (v === prevNo) { noIn.value = String(prevNo); return; }
+				var other = null;
+				for (var i = 0; i < notes.length; i++) {
+					if (notes[i] !== n && notes[i].no === v) { other = notes[i]; break; }
+				}
+				if (other) {
+					noIn.value = String(prevNo);
+					setNotesStatus('#' + v + ' 은(는) 다른 노트가 쓰고 있습니다', 'is-err');
+					toast('#' + v + ' 은(는) 다른 노트가 쓰는 번호입니다');
+					return;
+				}
+				n.no = v;
+				prevNo = v;
+				touch();
+				if (v >= notesNextNo) notesNextNo = v + 1;
+				notesSort();
+				orderNoteCards();
+				updateNotesCount();
+				scheduleNotesSave(0);
+				try { noIn.focus(); } catch (e) {}
+			}
+			noIn.addEventListener('change', commitNo);
+			noIn.addEventListener('blur', commitNo);
+			noIn.addEventListener('keydown', function (e) {
+				if (e.key === 'Enter' || e.keyCode === 13) { e.preventDefault(); try { noIn.blur(); } catch (e2) {} }
+			});
+
+			titleIn.addEventListener('input', function () {
+				n.title = titleIn.value;
+				touch();
+				updateNotesCount();
+				scheduleNotesSave();
+			});
+			titleIn.addEventListener('blur', function () { flushNotesSave(); });
+			bodyTa.addEventListener('input', function () {
+				n.body = bodyTa.value;
+				touch();
+				grow(bodyTa);
+				scheduleNotesSave();
+			});
+			bodyTa.addEventListener('blur', function () { flushNotesSave(); });
+
+			cp.addEventListener('click', function () {
+				var text = bodyTa.value;
+				if (text.trim() === '') {
+					setNotesStatus('복사할 내용이 없습니다', 'is-err');
+					return;
+				}
+				var orig = '복사';
+				var done = function (ok) {
+					cpTx.textContent = ok ? '복사됨' : '복사 실패';
+					window.setTimeout(function () { cpTx.textContent = orig; }, 1300);
+				};
+				if (navigator.clipboard && navigator.clipboard.writeText) {
+					navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallbackCopy(text)); });
+				} else {
+					done(fallbackCopy(text));
+				}
+			});
+			del.addEventListener('click', function () { removeNote(n.id); });
+			return wrap;
+		}
+		function renderNotes() {
+			if (!notesListEl) return;
+			notesListEl.textContent = '';
+			notes.forEach(function (n) { notesListEl.appendChild(createNoteCard(n)); });
+			updateNotesCount();
+			window.requestAnimationFrame(growNotesAll);
+		}
+		function addNote() {
+			if (!notesLoaded) { loadNotes().then(function () { if (notesLoaded) addNote(); }); return null; }
+			if (notes.length >= MAX_NOTES) {
+				setNotesStatus('노트는 최대 ' + MAX_NOTES + '개까지', 'is-err');
+				toast('노트는 최대 ' + MAX_NOTES + '개까지');
+				return null;
+			}
+			var now = Math.floor(Date.now() / 1000);
+			var no = Math.max(1, notesNextNo, nextNoFromNotes());
+			notesNextNo = no + 1;
+			var n = { id: genNoteId(), no: no, title: '', body: '', at: now, updated: now, fresh: true };
+			notes.unshift(n);   /* 큰 번호가 맨 위 */
+			var c = createNoteCard(n);
+			if (notesListEl) notesListEl.insertBefore(c, notesListEl.firstChild);
+			updateNotesCount();
+			window.requestAnimationFrame(function () {
+				var ta = c.querySelector('.vrs-note-body');
+				if (ta) grow(ta);
+				if (c.scrollIntoView) { try { c.scrollIntoView({ block: 'nearest' }); } catch (e) { c.scrollIntoView(false); } }
+				var ti = c.querySelector('.vrs-note-title');
+				if (ti && ti.focus) { try { ti.focus(); } catch (e) {} }
+			});
+			return n;
+		}
+		function removeNote(id) {
+			var idx = -1;
+			for (var i = 0; i < notes.length; i++) { if (notes[i].id === id) { idx = i; break; } }
+			if (idx < 0) return;
+			var n = notes[idx];
+			if (!noteIsBlank(n) && !window.confirm('노트 #' + n.no + '를 삭제할까요?\n지운 번호는 다시 쓰지 않습니다.')) return;
+			notes.splice(idx, 1);
+			var c = notesListEl ? notesListEl.querySelector('.vrs-note-card[data-id="' + String(id).replace(/[^a-zA-Z0-9_-]/g, '') + '"]') : null;
+			if (c && c.parentNode) c.parentNode.removeChild(c);
+			updateNotesCount();
+			/* 번호(next_no)는 그대로 둔다 — 지운 번호를 다시 쓰지 않는다 */
+			scheduleNotesSave(0);
+		}
+		function closeNotes() {
+			if (!notesOpen) return;
+			setNotesOpen(false);
+		}
+		function setNotesOpen(next) {
+			next = !!next;
+			if (!notesPanel || !notesBtn) return;
+			if (next) {
+				/* [백업] 함과 [노트] 는 서로 배타적 — 노트를 열면 백업 함을 닫는다 */
+				if (bkBoxEl) bkBoxEl.hidden = true;
+				if (bkBtnEl) bkBtnEl.setAttribute('aria-expanded', 'false');
+				closeApplyBox();
+			}
+			notesOpen = next;
+			notesPanel.hidden = !notesOpen;
+			panel.classList.toggle('is-notes', notesOpen);
+			notesBtn.setAttribute('aria-expanded', notesOpen ? 'true' : 'false');
+			notesBtn.classList.toggle('on', notesOpen);
+			if (listEl) listEl.hidden = notesOpen;
+			if (emptyEl) emptyEl.hidden = notesOpen || items.length > 0;
+			if (applyFooter) applyFooter.hidden = notesOpen;
+			if (notesOpen) {
+				if (!notesLoaded) loadNotes();
+				window.requestAnimationFrame(function () { growNotesAll(); });
+			} else {
+				flushNotesSave();
+				/* 닫으면 수정 메모 목록·하단 반영 푸터를 그대로 되돌린다 */
+				if (applyFooter) applyFooter.hidden = false;
+				window.requestAnimationFrame(function () { growAll(); });
+			}
+		}
+		function initNotes() {
+			if (!notesBtn || !notesPanel) return;
+			notesBtn.addEventListener('click', function () { setNotesOpen(!notesOpen); });
+			if (notesAddBtn) notesAddBtn.addEventListener('click', function () {
+				if (!notesOpen) setNotesOpen(true);
+				addNote();
+			});
 		}
 
 		/* ------------------------------------------------------------ 열기·닫기 */
@@ -1280,6 +2098,8 @@
 			} else {
 				hideSel();
 				closeApplyBox();
+				if (notesOpen) setNotesOpen(false);
+				flushNotesSave();
 				flushSave();
 			}
 			if (remember) {
@@ -1292,6 +2112,7 @@
 		if (xBtn) xBtn.addEventListener('click', function () { setOpen(false, true); btn.focus(); });
 		if (addBtn) addBtn.addEventListener('click', function () {
 			if (!open) setOpen(true, true);
+			if (notesOpen) setNotesOpen(false);
 			var mk = function () {
 				var res = addItem({ loc: pageTitle() });
 				if (res && listEl) listEl.scrollTop = 0;
@@ -1456,6 +2277,7 @@
 			var text = selText;
 			var cap = { text: selText, loc: selLoc, lineLabel: selLine };
 			if (!open) setOpen(true, true);
+			if (notesOpen) setNotesOpen(false);
 			/* v0.2.37: 클립보드에도 같이 복사 (self copy 이벤트는 suppressCopy 로 무시) */
 			copyForSelection(text);
 			if (!loaded) {
@@ -1568,27 +2390,40 @@
 
 		/* 페이지를 떠나기 직전에 남은 편집을 보낸다 */
 		window.addEventListener('pagehide', function () {
-			if (!dirty || !loaded) return;
+			if (!(dirty && loaded) && !(notesDirty && notesLoaded)) return;
 			try {
 				var meta = document.querySelector("meta[name='csrf-token']");
 				var token = meta ? meta.getAttribute('content') : '';
-				fetch(cfg.api, {
-					method: 'POST',
-					credentials: 'same-origin',
-					keepalive: true,
-					headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
-					body: JSON.stringify({ srl: Number(cfg.srl), items: payload() })
-				});
-				dirty = false;
+				if (dirty && loaded) {
+					fetch(cfg.api, {
+						method: 'POST',
+						credentials: 'same-origin',
+						keepalive: true,
+						headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+						body: JSON.stringify({ srl: Number(cfg.srl), items: payload() })
+					});
+					dirty = false;
+				}
+				if (notesDirty && notesLoaded) {
+					fetch(cfg.api, {
+						method: 'POST',
+						credentials: 'same-origin',
+						keepalive: true,
+						headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+						body: JSON.stringify({ action: 'notes_save', srl: Number(cfg.srl), next_no: notesNextNo, notes: notesPayload() })
+					});
+					notesDirty = false;
+				}
 			} catch (e) {}
 		});
 		document.addEventListener('visibilitychange', function () {
-			if (document.visibilityState === 'hidden') flushSave();
+			if (document.visibilityState === 'hidden') { flushNotesSave(); flushSave(); }
 		});
 
 		/* ------------------------------------------------------------ 시작 */
 		bindSelectionEvents();
 		initBackups();
+		initNotes();
 		buildApplyFooter();
 		initLineNums();
 		updateTop();
