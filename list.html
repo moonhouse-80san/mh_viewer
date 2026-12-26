@@ -14,18 +14,36 @@
 		Context::addHtmlHeader('<script>document.documentElement.classList.add("vrs-fullpage");</script>');
 	endif;
 
-	/* 뷰어로 보기(전체 화면) 상태 기억 (v0.2.29) — 글 화면에서만 head 에 스크립트를 넣는다.
-	   vrs_full=1 이면 localStorage 'vrs:full'='1', vrs_full=0 이면 '0' 으로 저장하고,
+	/* 게시판별 저장 꼬리표 (v1.2.10) — mid → srl<module_srl> → default.
+	   정렬 기억(vrs:sort:<mid>)과 뷰어 전체 화면(vrs:full:<mid>)이 이 꼬리표로 게시판마다 따로 기억된다. */
+	$vrs_board_bid = preg_replace('/[^A-Za-z0-9_-]/', '', isset($mid) ? (string)$mid : '');
+	if ($vrs_board_bid === '') $vrs_board_bid = (isset($module_info->module_srl) && $module_info->module_srl) ? ('srl' . (int)$module_info->module_srl) : 'default';
+
+	/* 뷰어로 보기(전체 화면) 상태 기억 (v0.2.29 · v1.2.10 게시판별) — 글 화면에서만 head 에 스크립트를 넣는다.
+	   vrs_full=1 이면 localStorage 'vrs:full:<mid>'='1', vrs_full=0 이면 '0' 으로 저장하고,
 	   파라미터가 없으면 저장값이 '1' 일 때 현재 주소에 vrs_full=1 을 붙여 location.replace 로 이동한다.
+	   게시판별 키가 없으면 저장값 없는 것으로 보고 일반 화면 그대로 보여 준다(예전 공통 'vrs:full' 은 읽지 않는다).
 	   (자바스크립트 중괄호는 템플릿 블록 구분자와 겹치지 않게 \x7b · \x7d 로 적는다) */
 	$vrs_doc_exists = (isset($oDocument) && is_object($oDocument) && $oDocument->isExists());
 	$vrs_full_arg = Context::get('vrs_full');
+	$vrs_full_js_key = 'vrs:full:' . $vrs_board_bid;
 	if ($vrs_doc_exists && (string)$vrs_full_arg === '1') :
-		Context::addHtmlHeader("<script>try\x7bwindow.localStorage.setItem(\"vrs:full\",\"1\");\x7dcatch(e)\x7b\x7d</script>");
+		Context::addHtmlHeader("<script>try\x7bwindow.localStorage.setItem(\"" . $vrs_full_js_key . "\",\"1\");\x7dcatch(e)\x7b\x7d</script>");
 	elseif ($vrs_doc_exists && (string)$vrs_full_arg === '0') :
-		Context::addHtmlHeader("<script>try\x7bwindow.localStorage.setItem(\"vrs:full\",\"0\");\x7dcatch(e)\x7b\x7d</script>");
+		Context::addHtmlHeader("<script>try\x7bwindow.localStorage.setItem(\"" . $vrs_full_js_key . "\",\"0\");\x7dcatch(e)\x7b\x7d</script>");
 	elseif ($vrs_doc_exists && ($vrs_full_arg === null || $vrs_full_arg === '' || $vrs_full_arg === false)) :
-		Context::addHtmlHeader("<script>(function()\x7btry\x7bvar s=window.localStorage.getItem(\"vrs:full\");if(s!==\"1\")return;var u=new URL(window.location.href);if(u.searchParams.get(\"vrs_full\")!==null)return;u.searchParams.set(\"vrs_full\",\"1\");window.location.replace(u.toString());\x7dcatch(e)\x7b\x7d\x7d)();</script>");
+		Context::addHtmlHeader("<script>(function()\x7btry\x7bvar s=window.localStorage.getItem(\"" . $vrs_full_js_key . "\");if(s!==\"1\")return;var u=new URL(window.location.href);if(u.searchParams.get(\"vrs_full\")!==null)return;u.searchParams.set(\"vrs_full\",\"1\");window.location.replace(u.toString());\x7dcatch(e)\x7b\x7d\x7d)();</script>");
+	endif;
+
+	/* v1.2.7 목록 정렬 기억: 게시판별 localStorage vrs:sort:<mid> 에 마지막에 고른 정렬이 있으면
+	   정렬 파라미터 없이 목록을 열었을 때만 그 정렬(sort_index·order_type)을 붙여 이동한다(location.replace).
+	   주소에 sort_index 나 order_type 이 이미 있으면(선택한 정렬·검색 결과·옛 링크) 리다이렉트하지 않고,
+	   글 화면($vrs_doc_exists)에서는 아예 스크립트를 넣지 않는다. 저장값이 게시판 기본과 같으면 그대로 둔다. */
+	if (!$vrs_doc_exists) :
+		$vrs_sort_bid = $vrs_board_bid;
+		$vrs_sort_def_idx = (isset($module_info->order_target) && (string)$module_info->order_target !== '') ? strtolower((string)$module_info->order_target) : 'list_order';
+		$vrs_sort_def_ord = (isset($module_info->order_type) && strtolower((string)$module_info->order_type) === 'desc') ? 'desc' : 'asc';
+		Context::addHtmlHeader("<script>(function()\x7btry\x7bvar u=new URL(window.location.href);if(u.searchParams.get(\"sort_index\")!==null||u.searchParams.get(\"order_type\")!==null||u.searchParams.get(\"document_srl\")!==null)return;var ls=window.localStorage;if(!ls)return;var v=ls.getItem(\"vrs:sort:" . $vrs_sort_bid . "\");if(!v||v===\"" . $vrs_sort_def_idx . ":" . $vrs_sort_def_ord . "\")return;if(v!==\"list_order:asc\"&&v!==\"list_order:desc\"&&v!==\"last_update:desc\")return;var a=v.split(\":\");u.searchParams.set(\"sort_index\",a[0]);u.searchParams.set(\"order_type\",a[1]);window.location.replace(u.toString());\x7dcatch(e)\x7b\x7d\x7d)();</script>");
 	endif;
 }
 <include target="_header.html" />
@@ -35,13 +53,78 @@
 <!--@else-->
 	<main class="vrs-main" id="vrs-main">
 		{@
-			/* 목록 순서: 라이믹스 게시판 정렬 파라미터(order_type) 를 asc↔desc 로 뒤집는다.
-			   무협소설 게시판의 기본(asc)은 최신 글부터, desc 는 오래된 글부터(1화부터)다. */
-			$vrs_sort_param = strtolower((string)Context::get('order_type'));
+			/* v1.2.7 목록 정렬 — 최신순(list_order asc) · 오래된순(list_order desc, 1화부터) · 최근 수정순(last_update desc).
+			   게시판 기본(list_order)은 asc 가 최신 글부터, desc 가 오래된 글부터다(list_order 는 -문서번호).
+			   게시판 관리의 order_target·order_type 기본값이 있으면 그대로 존중한다. */
+			$vrs_sort_idx_param = strtolower(trim((string)Context::get('sort_index')));
+			$vrs_sort_param = strtolower(trim((string)Context::get('order_type')));
+			$vrs_sort_idx_def = (isset($module_info->order_target) && (string)$module_info->order_target !== '') ? strtolower((string)$module_info->order_target) : 'list_order';
 			$vrs_sort_def = (isset($module_info->order_type) && strtolower((string)$module_info->order_type) === 'desc') ? 'desc' : 'asc';
-			$vrs_sort_cur = ($vrs_sort_param === 'asc' || $vrs_sort_param === 'desc') ? $vrs_sort_param : $vrs_sort_def;
+			$vrs_sort_idx_cur = in_array($vrs_sort_idx_param, array('list_order', 'last_update')) ? $vrs_sort_idx_param : $vrs_sort_idx_def;
+			$vrs_sort_upd = ($vrs_sort_idx_cur === 'last_update');
+			$vrs_sort_cur = $vrs_sort_upd ? 'desc' : (in_array($vrs_sort_param, array('asc', 'desc')) ? $vrs_sort_param : $vrs_sort_def);
 			$vrs_sort_rev = ($vrs_sort_cur === 'desc');
-			$vrs_sort_next = $vrs_sort_rev ? 'asc' : 'desc';
+			$vrs_sort_opt = $vrs_sort_upd ? 'upd' : (($vrs_sort_idx_cur === 'list_order' && $vrs_sort_rev) ? 'old' : 'new');
+			$vrs_sort_label = ($vrs_sort_opt === 'upd') ? '최근 수정순' : (($vrs_sort_opt === 'old') ? '오래된순' : '최신순');
+			/* 정렬 메뉴 세 가지의 주소 — 게시판 기본과 같은 값이면 주소에서 정렬 파라미터를 뺀다 */
+			$vrs_sort_opt_idx = array('new' => 'list_order', 'old' => 'list_order', 'upd' => 'last_update');
+			$vrs_sort_opt_ord = array('new' => 'asc', 'old' => 'desc', 'upd' => 'desc');
+			$vrs_sort_hrefs = array();
+			foreach ($vrs_sort_opt_idx as $vrs_sk => $vrs_sk_idx):
+				$vrs_sk_ord = $vrs_sort_opt_ord[$vrs_sk];
+				if ($vrs_sk_idx === $vrs_sort_idx_def && $vrs_sk_ord === $vrs_sort_def):
+					$vrs_sort_hrefs[$vrs_sk] = getUrl('sort_index', '', 'order_type', '', 'page', '', 'document_srl', '');
+				else:
+					$vrs_sort_hrefs[$vrs_sk] = getUrl('sort_index', $vrs_sk_idx, 'order_type', $vrs_sk_ord, 'page', '', 'document_srl', '');
+				endif;
+			endforeach;
+			$vrs_sort_href_new = $vrs_sort_hrefs['new'];
+			$vrs_sort_href_old = $vrs_sort_hrefs['old'];
+			$vrs_sort_href_upd = $vrs_sort_hrefs['upd'];
+			/* 최근 수정순: 라이믹스 게시판(board.view)은 sort_index 화이트리스트(Board::$order_target)에 last_update 가 없어
+			   이 주소를 게시판 기본 정렬로 되돌린다(2.1.44 실측). 그래서 스킨이 목록 조건(게시판·분류·검색·페이지·목록 수·
+			   공지 제외)을 게시판과 같게 맞춰 last_update 내림차순으로 한 번 더 읽어 $document_list 를 바꿔 끼운다.
+			   글 수·쪽수(total_count·page_navigation)는 조건이 같아 게시판이 센 값을 그대로 쓴다. */
+			if ($vrs_sort_upd && (!isset($grant->list) || $grant->list)) :
+				$vrs_lu_m = Context::get('m');
+				$vrs_lu_lc = $vrs_lu_m ? ((isset($module_info->mobile_list_count) && (int)$module_info->mobile_list_count > 0) ? (int)$module_info->mobile_list_count : 20) : ((isset($module_info->list_count) && (int)$module_info->list_count > 0) ? (int)$module_info->list_count : 20);
+				$vrs_lu_pc = $vrs_lu_m ? ((isset($module_info->mobile_page_count) && (int)$module_info->mobile_page_count > 0) ? (int)$module_info->mobile_page_count : 10) : ((isset($module_info->page_count) && (int)$module_info->page_count > 0) ? (int)$module_info->page_count : 10);
+				$vrs_lu_cat = (string)Context::get('category');
+				if ($vrs_lu_cat === '') $vrs_lu_cat = null;
+				$vrs_lu_st = '';
+				$vrs_lu_sk = '';
+				if (isset($grant->view) && $grant->view) :
+					$vrs_lu_st = (string)Context::get('search_target');
+					$vrs_lu_sk = (string)Context::get('search_keyword');
+					if ($vrs_lu_st !== '' && $vrs_lu_sk !== '' && is_array($search_option) && !isset($search_option[$vrs_lu_st])) :
+						$vrs_lu_st = '';
+						$vrs_lu_sk = '';
+					endif;
+				endif;
+				if ($vrs_lu_cat !== null || $vrs_lu_sk !== '') :
+					$vrs_lu_lc = $vrs_lu_m ? ((isset($module_info->mobile_search_list_count) && (int)$module_info->mobile_search_list_count > 0) ? (int)$module_info->mobile_search_list_count : 20) : ((isset($module_info->search_list_count) && (int)$module_info->search_list_count > 0) ? (int)$module_info->search_list_count : 20);
+				endif;
+				$vrs_lu_args = new stdClass();
+				$vrs_lu_args->module_srl = (int)$module_info->module_srl;
+				if (isset($module_info->include_modules) && trim((string)$module_info->include_modules) !== '') :
+					$vrs_lu_args->module_srl = array_map('intval', explode(',', (string)$module_info->include_modules));
+					if (!in_array((int)$module_info->module_srl, $vrs_lu_args->module_srl)) $vrs_lu_args->module_srl[] = (int)$module_info->module_srl;
+				endif;
+				$vrs_lu_args->page = (intval(Context::get('page')) > 0) ? intval(Context::get('page')) : 1;
+				$vrs_lu_args->list_count = $vrs_lu_lc;
+				$vrs_lu_args->page_count = $vrs_lu_pc;
+				$vrs_lu_args->search_target = $vrs_lu_st;
+				$vrs_lu_args->search_keyword = $vrs_lu_sk;
+				$vrs_lu_args->category_srl = $vrs_lu_cat;
+				$vrs_lu_msrl = intval(Context::get('member_srl'));
+				if ($vrs_lu_msrl > 0) $vrs_lu_args->member_srl = $vrs_lu_msrl;
+				if (isset($module_info->include_days) && (int)$module_info->include_days > 0) $vrs_lu_args->start_regdate = date('YmdHis', time() - ((int)$module_info->include_days * 86400));
+				$vrs_lu_args->sort_index = 'last_update';
+				$vrs_lu_args->order_type = 'desc';
+				$vrs_lu_ex = (isset($module_info->except_notice) && (string)$module_info->except_notice === 'N') ? false : true;
+				$vrs_lu_out = DocumentModel::getDocumentList($vrs_lu_args, $vrs_lu_ex, true);
+				if ($vrs_lu_out->toBool() && is_array($vrs_lu_out->data)) $document_list = $vrs_lu_out->data;
+			endif;
 			/* 글 번호(v0.3.9): 1장 一화가 1번. 1~6장 분류의 회차 글만 세고 별첨·전개도는 건너뛴다.
 			   비공개(관리자 전용) 회차까지 세야 나중에 배포해도 번호가 밀리지 않는다. */
 			$vrs_ep_no = array();
@@ -95,9 +178,72 @@
 			$vrs_list_cate_show = isset($mi->list_cate) && (string)$mi->list_cate === 'Y';
 			/* v1.2.0: 목록에 글쓴이 출력 — 스킨 설정 list_author 가 Y 일 때만 닉네임(그룹 이미지 마크 포함)을 보여 준다(기본 감춤) */
 			$vrs_list_author_show = isset($mi->list_author) && (string)$mi->list_author === 'Y';
-			/* v1.2.0: 목록에 진행바 출력 — 스킨 설정 list_progress 가 N 이 아니면(기본) 보여 준다 */
-			$vrs_list_progress_show = !(isset($mi->list_progress) && (string)$mi->list_progress === 'N');
+			/* v1.2.2: 목록 진행 상태 표시 — 스킨 설정 list_progress: Y 출력(진행바·퍼센트, 기본), N 출력 안 함, D 점(줄 목록은 번호 뒤, 카드형은 하단 정보 줄 오른쪽 끝 — v1.2.3). _setting.html 에서 Y/N/D 로 정리된다 */
+			$vrs_list_progress_bar = ($mi->list_progress === 'Y');
+			$vrs_list_progress_dot = ($mi->list_progress === 'D');
 		}
+		<!-- v1.2.11: 분류를 골라도(vrs-tabs 링크) 상단 편수·목록 모양·정렬 줄(vrs-hero)을 그대로 보여 준다. 검색 결과일 때만 감춘다 -->
+		<section class="vrs-hero" cond="!$search_keyword">
+			<!-- v0.3.2: 목록 위 게시판 이름(h1.vrs-hero-t)은 표시하지 않는다(설명·글 수 줄은 유지) -->
+			<!--@if($module_info->description)-->
+			<p class="vrs-hero-d">{$module_info->description}</p>
+			<!--@end-->
+			<p class="vrs-hero-m">
+				<span><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-book"></use></svg> 글 {number_format($total_count)}편</span>
+				<span class="vrs-listtog" id="vrs-listtog" role="group" aria-label="목록 모양">
+					<button type="button" class="vrs-listtog-b" data-list-style="card" aria-pressed="<!--@if($mi->view_list_style == 'card')-->true<!--@else-->false<!--@end-->" title="카드형으로 보기">카드형</button>
+					<button type="button" class="vrs-listtog-b" data-list-style="qr" aria-pressed="<!--@if($mi->view_list_style == 'qr')-->true<!--@else-->false<!--@end-->" title="노트형(삼성 노트 스타일)으로 보기">노트형</button>
+					<button type="button" class="vrs-listtog-b" data-list-style="line" aria-pressed="<!--@if($mi->view_list_style == 'line')-->true<!--@else-->false<!--@end-->" title="줄 목록으로 보기">줄 목록</button>
+				</span>
+				<!-- v1.2.7 정렬 메뉴: 버튼을 누르면 최신순·오래된순·최근 수정순 중 고른다(js/viewer.js initListSort, 고른 정렬은 게시판별로 기억) -->
+				<span class="vrs-sort" id="vrs-sort">
+					<button type="button" class="vrs-btn vrs-btn-sm vrs-hero-btn vrs-sort-btn" id="vrs-sort-btn" data-order="{$vrs_sort_cur}" data-index="{$vrs_sort_idx_cur}" data-sort-opt="{$vrs_sort_opt}" aria-haspopup="menu" aria-expanded="false" aria-controls="vrs-sort-menu" title="목록 정렬 — 지금: {$vrs_sort_label} · 누르면 정렬 메뉴" aria-label="목록 정렬: {$vrs_sort_label}">
+						<svg class="vrs-sort-ic" width="16" height="16" aria-hidden="true"><use href="#vrs-i-sort"></use></svg><span class="vrs-btn-tx">{$vrs_sort_label}</span><svg class="vrs-sort-cv" width="12" height="12" aria-hidden="true"><use href="#vrs-i-chev"></use></svg>
+					</button>
+					<span class="vrs-sort-menu" id="vrs-sort-menu" role="menu" aria-label="목록 정렬" hidden>
+						<a class="vrs-sort-opt<!--@if($vrs_sort_opt == 'new')--> on<!--@end-->" role="menuitemradio" aria-checked="<!--@if($vrs_sort_opt == 'new')-->true<!--@else-->false<!--@end-->" data-sort-index="list_order" data-sort-order="asc" href="{$vrs_sort_href_new}" title="최신 글부터 (등록일 순)">최신순</a>
+						<a class="vrs-sort-opt<!--@if($vrs_sort_opt == 'old')--> on<!--@end-->" role="menuitemradio" aria-checked="<!--@if($vrs_sort_opt == 'old')-->true<!--@else-->false<!--@end-->" data-sort-index="list_order" data-sort-order="desc" href="{$vrs_sort_href_old}" title="오래된 글부터 (무협소설은 1화부터)">오래된순</a>
+						<a class="vrs-sort-opt<!--@if($vrs_sort_opt == 'upd')--> on<!--@end-->" role="menuitemradio" aria-checked="<!--@if($vrs_sort_opt == 'upd')-->true<!--@else-->false<!--@end-->" data-sort-index="last_update" data-sort-order="desc" href="{$vrs_sort_href_upd}" title="최근에 수정한 글부터 · 카드 아래 날짜가 수정일로 보입니다">최근 수정순</a>
+					</span>
+				</span>
+				<span class="vrs-hero-act">
+					<!--@if($mi->pwa_shortcut == 'Y')-->
+					<button type="button" class="vrs-btn vrs-btn-sm vrs-hero-btn vrs-pwa-btn" id="vrs-pwa-btn" title="휴대폰 홈 화면에 바로가기 추가" aria-haspopup="dialog" aria-controls="vrs-pwa-modal">
+						<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-app"></use></svg><span class="vrs-btn-tx">바로가기</span>
+					</button>
+					<!--@end-->
+					<!--@if($grant->write_document || $vrs_is_manager)-->
+					<span cond="$grant->write_document">
+						<a class="vrs-btn vrs-btn-sm vrs-hero-btn" href="{getUrl('', 'mid', $mid, 'act', 'dispBoardWrite')}" title="글쓰기" aria-label="글쓰기">
+							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-pencil"></use></svg><span class="vrs-btn-tx">글쓰기</span>
+						</a>
+					</span>
+					<span cond="$vrs_is_manager">
+						<label class="vrs-btn vrs-btn-sm vrs-hero-btn vrs-chk-all" title="글 전체 선택">
+							<input type="checkbox" onclick="XE.checkboxToggleAll({ doClick:true });" aria-label="글 전체 선택" /><span class="vrs-btn-tx">전체 선택</span>
+						</label>
+						<a class="vrs-btn vrs-btn-sm vrs-hero-btn" href="{getUrl('', 'mid', $mid, 'act', 'dispDocumentManageDocument')}" data-vrs-manage-pop="1" target="_blank" rel="noopener" title="게시물관리">
+							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-manage"></use></svg><span class="vrs-btn-tx">게시물관리</span>
+						</a>
+						<a class="vrs-btn vrs-btn-sm vrs-hero-btn" href="{getUrl('', 'mid', $mid, 'act', 'dispBoardAdminBoardInfo')}" title="게시판 설정">
+							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-gear"></use></svg><span class="vrs-btn-tx">설정</span>
+						</a>
+					</span>
+					<!--@end-->
+				</span>
+			</p>
+			<script>
+			(function () {
+				var r = document.documentElement;
+				var cur = r.classList.contains('vrs-ls-line') ? 'line' : (r.classList.contains('vrs-ls-qr') ? 'qr' : 'card');
+				var bs = document.querySelectorAll('#vrs-listtog [data-list-style]');
+				for (var i = 0; i < bs.length; i++) {
+					bs[i].setAttribute('aria-pressed', bs[i].getAttribute('data-list-style') === cur ? 'true' : 'false');
+				}
+			})();
+			</script>
+		</section>
+
 		<!--@if($vrs_is_manager && $mi->show_admin_panel == 'Y')-->
 		{@
 			$vrs_adm_args = new stdClass();
@@ -154,57 +300,6 @@
 		</details>
 		<!--@end-->
 
-		<section class="vrs-hero" cond="!$category && !$search_keyword">
-			<!-- v0.3.2: 목록 위 게시판 이름(h1.vrs-hero-t)은 표시하지 않는다(설명·글 수 줄은 유지) -->
-			<!--@if($module_info->description)-->
-			<p class="vrs-hero-d">{$module_info->description}</p>
-			<!--@end-->
-			<p class="vrs-hero-m">
-				<span><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-book"></use></svg> 글 {number_format($total_count)}편</span>
-				<span class="vrs-listtog" id="vrs-listtog" role="group" aria-label="목록 모양">
-					<button type="button" class="vrs-listtog-b" data-list-style="card" aria-pressed="<!--@if($mi->view_list_style != 'line')-->true<!--@else-->false<!--@end-->" title="카드형으로 보기">카드형</button>
-					<button type="button" class="vrs-listtog-b" data-list-style="line" aria-pressed="<!--@if($mi->view_list_style == 'line')-->true<!--@else-->false<!--@end-->" title="줄 목록으로 보기">줄 목록</button>
-				</span>
-				<a class="vrs-btn vrs-btn-sm vrs-hero-btn vrs-sort-btn" data-order="{$vrs_sort_cur}" href="{getUrl('order_type', $vrs_sort_next, 'page', '', 'document_srl', '')}" title="<!--@if($vrs_sort_rev)-->오래된 글부터(1화부터) 보는 중 · 누르면 최신 글부터<!--@else-->최신 글부터 보는 중 · 누르면 오래된 글부터(1화부터)<!--@end-->" aria-label="목록 순서 바꾸기">
-					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-sort"></use></svg><span class="vrs-btn-tx"><!--@if($vrs_sort_rev)-->1화부터<!--@else-->최신순<!--@end--></span>
-				</a>
-				<span class="vrs-hero-act">
-					<!--@if($mi->pwa_shortcut == 'Y')-->
-					<button type="button" class="vrs-btn vrs-btn-sm vrs-hero-btn vrs-pwa-btn" id="vrs-pwa-btn" title="휴대폰 홈 화면에 바로가기 추가" aria-haspopup="dialog" aria-controls="vrs-pwa-modal">
-						<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-app"></use></svg><span class="vrs-btn-tx">바로가기</span>
-					</button>
-					<!--@end-->
-					<!--@if($grant->write_document || $vrs_is_manager)-->
-					<span cond="$grant->write_document">
-						<a class="vrs-btn vrs-btn-sm vrs-hero-btn" href="{getUrl('', 'mid', $mid, 'act', 'dispBoardWrite')}">
-							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-pencil"></use></svg><span class="vrs-btn-tx">글쓰기</span>
-						</a>
-					</span>
-					<span cond="$vrs_is_manager">
-						<label class="vrs-btn vrs-btn-sm vrs-hero-btn vrs-chk-all" title="글 전체 선택">
-							<input type="checkbox" onclick="XE.checkboxToggleAll({ doClick:true });" aria-label="글 전체 선택" /><span class="vrs-btn-tx">전체 선택</span>
-						</label>
-						<a class="vrs-btn vrs-btn-sm vrs-hero-btn" href="{getUrl('', 'mid', $mid, 'act', 'dispDocumentManageDocument')}" data-vrs-manage-pop="1" target="_blank" rel="noopener" title="게시물관리">
-							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-manage"></use></svg><span class="vrs-btn-tx">게시물관리</span>
-						</a>
-						<a class="vrs-btn vrs-btn-sm vrs-hero-btn" href="{getUrl('', 'mid', $mid, 'act', 'dispBoardAdminBoardInfo')}" title="게시판 설정">
-							<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-gear"></use></svg><span class="vrs-btn-tx">설정</span>
-						</a>
-					</span>
-					<!--@end-->
-				</span>
-			</p>
-			<script>
-			(function () {
-				var line = document.documentElement.classList.contains('vrs-ls-line');
-				var bs = document.querySelectorAll('#vrs-listtog [data-list-style]');
-				for (var i = 0; i < bs.length; i++) {
-					bs[i].setAttribute('aria-pressed', (bs[i].getAttribute('data-list-style') === 'line') === line ? 'true' : 'false');
-				}
-			})();
-			</script>
-		</section>
-
 		<nav class="vrs-tabs" cond="$module_info->use_category == 'Y' && is_array($category_list) && count($category_list)">
 			<a class="vrs-tab<!--@if(!$category)--> on<!--@end-->" href="{getUrl('category','','page','','document_srl','')}">전체</a>
 			<!--@foreach($category_list as $vrs_cat)-->
@@ -229,30 +324,71 @@
 			<!--@end-->
 		</ul>
 
-		<!-- 목록은 카드형 마크업 하나로 그리고, 줄 목록은 html.vrs-ls-line 클래스로 모양만 바꾼다 -->
+		<!-- 목록은 카드형 마크업 하나로 그리고, 줄 목록은 html.vrs-ls-line, 노트형(삼성 노트 스타일)은 html.vrs-ls-qr 클래스로 모양만 바꾼다 (v1.2.6) · 정렬 메뉴·수정일 표시 (v1.2.7) -->
 		{@ $vrs_sp_model = $vrs_starpoint_on ? getModel('starpoint') : null; }
-		<ul class="vrs-cards<!--@if($vrs_is_manager)--> vrs-mg<!--@end-->" id="vrs-docs" data-list-style="{$mi->view_list_style}">
+		<ul class="vrs-cards<!--@if($vrs_is_manager)--> vrs-mg<!--@end--><!--@if(!$vrs_card_thumb_show)--> vrs-nothumb<!--@end-->" id="vrs-docs" data-list-style="{$mi->view_list_style}">
 			<!--@foreach($document_list as $document)-->
 			<li class="vrs-card" data-doc="{$document->document_srl}">
 			<!--@if($vrs_is_manager)-->
 			<label class="vrs-card-chk" title="게시물관리에서 선택"><input type="checkbox" name="cart" value="{$document->document_srl}" onclick="doAddDocumentCart(this)"<!--@if($document->isCarted())--> checked="checked"<!--@end--> aria-label="이 글 선택" /></label>
 			<!--@end-->
 				<a class="vrs-card-a" href="{getUrl('document_srl', $document->document_srl, 'vrs_full', (string)Context::get('vrs_full') === '1' ? '1' : '')}">
-					{@ $vrs_cd_csrl = (int)$document->get('category_srl'); $vrs_cd_cc = isset($vrs_cat_color[$vrs_cd_csrl]) ? $vrs_cat_color[$vrs_cd_csrl] : null; $vrs_cd_cat = ($vrs_cd_csrl && isset($category_list[$vrs_cd_csrl])) ? $category_list[$vrs_cd_csrl] : null; $vrs_cate_attr = $vrs_cd_cc ? ' style="color:' . $vrs_cd_cc['c'] . '"' : ''; $vrs_cd_gim = $vrs_list_author_show ? MemberModel::getGroupImageMark((int)$document->get('member_srl')) : null; }
-					<h2 class="vrs-card-t"><span class="vrs-card-no" cond="isset($vrs_ep_no[$document->document_srl])">{$vrs_ep_no[$document->document_srl]}</span><span class="vrs-card-cate" cond="$vrs_list_cate_show && $vrs_cd_cat"{$vrs_cate_attr}>{$vrs_cd_cat->title}</span>{$document->getTitle(140)}</h2>
+					{@ $vrs_cd_csrl = (int)$document->get('category_srl'); $vrs_cd_cc = isset($vrs_cat_color[$vrs_cd_csrl]) ? $vrs_cat_color[$vrs_cd_csrl] : null; $vrs_cd_cat = ($vrs_cd_csrl && isset($category_list[$vrs_cd_csrl])) ? $category_list[$vrs_cd_csrl] : null; $vrs_cate_attr = $vrs_cd_cc ? ' style="color:' . $vrs_cd_cc['c'] . '"' : ''; $vrs_cd_chip_attr = $vrs_cd_cc ? ' style="--vrs-cat:' . $vrs_cd_cc['c'] . '"' : ''; $vrs_cd_msrl = (int)$document->get('member_srl'); $vrs_cd_mcls = $vrs_cd_msrl > 0 ? ' member_' . $vrs_cd_msrl : ''; $vrs_cd_gim = $vrs_list_author_show ? MemberModel::getGroupImageMark($vrs_cd_msrl) : null; }
+					{@
+						/* v1.2.6 노트형: 노트 상자 미리보기 — 대표 이미지(있을 때)와 본문 앞부분.
+						   본문은 줄바꿈을 살리고, /memo 처럼 맨 앞에 붙는 '[원본 메모일: ...]' 표시는 미리보기에서 뺀다.
+						   thumbnailExists/getThumbnail 크기: 카드 썸네일 크기 설정의 가로 4배·세로 2.5배(기본 100 → 400×250, 16:10). */
+						$vrs_wz_tw = $vrs_card_thumb_size * 4;
+						$vrs_wz_th = (int)round($vrs_card_thumb_size * 2.5);
+						$vrs_wz_thumb = ($vrs_card_thumb_show && $document->thumbnailExists($vrs_wz_tw, $vrs_wz_th, 'fill')) ? (string)$document->getThumbnail($vrs_wz_tw, $vrs_wz_th, 'fill') : '';
+						$vrs_wz_raw = (string)$document->get('content');
+						$vrs_wz_raw = preg_replace('!<(style|script)\b[^>]*>.*?</\1>!is', ' ', $vrs_wz_raw);
+						$vrs_wz_raw = preg_replace('!<br\s*/?>|</(p|div|li|h[1-6]|tr|blockquote)>!i', "\n", $vrs_wz_raw);
+						$vrs_wz_raw = html_entity_decode(strip_tags($vrs_wz_raw), ENT_QUOTES, 'UTF-8');
+						$vrs_wz_raw = str_replace(array("\xC2\xA0", "\xE2\x80\x8B", "\xEF\xBB\xBF"), array(' ', '', ''), $vrs_wz_raw);
+						$vrs_wz_raw = preg_replace('!\r\n?!', "\n", $vrs_wz_raw);
+						$vrs_wz_raw = preg_replace('![ \t]+!', ' ', $vrs_wz_raw);
+						$vrs_wz_raw = preg_replace('!\n[ \t]+!', "\n", $vrs_wz_raw);
+						$vrs_wz_raw = preg_replace('!\n\n\n+!', "\n\n", $vrs_wz_raw);
+						$vrs_wz_raw = preg_replace('!^(\s*\[원본 메모일:[^\]]*\])+!', '', $vrs_wz_raw);
+						$vrs_wz_raw = trim($vrs_wz_raw);
+						$vrs_wz_text = ($vrs_wz_raw !== '') ? str_replace("\n", '<br>', escape(cut_str($vrs_wz_raw, 600, '…'), false)) : '';
+						/* v1.2.7 최근 수정순으로 볼 때는 카드 아래 날짜를 작성일 대신 마지막 수정일(last_update)로 보여 준다. 비면 작성일 */
+						$vrs_card_date = ($vrs_sort_upd && $document->get('last_update')) ? (string)$document->getUpdate('Y.m.d') : '';
+						if ($vrs_card_date === '') $vrs_card_date = (string)$document->getRegdate('Y.m.d');
+						$vrs_wz_date = ($vrs_sort_upd && $document->get('last_update')) ? (string)$document->getUpdate('Y년 m월 d일') : '';
+						if ($vrs_wz_date === '') $vrs_wz_date = (string)$document->getRegdate('Y년 m월 d일');
+					}
+					<p class="vrs-card-chips" cond="$vrs_list_cate_show && $vrs_cd_cat">
+						<span class="vrs-card-chip-cate<!--@if($vrs_cd_cc)--> vrs-has-cat<!--@end-->" cond="$vrs_list_cate_show && $vrs_cd_cat"{$vrs_cd_chip_attr}>{$vrs_cd_cat->title}</span>
+					</p>
+					<h2 class="vrs-card-t"><span class="vrs-card-no" cond="isset($vrs_ep_no[$document->document_srl])">{$vrs_ep_no[$document->document_srl]}</span><span class="vrs-pgd vrs-pgd-t" cond="$vrs_list_progress_dot" data-pgd="{$document->document_srl}" aria-hidden="true"></span><span class="vrs-card-cate" cond="$vrs_list_cate_show && $vrs_cd_cat"{$vrs_cate_attr}>{$vrs_cd_cat->title}</span>{$document->getTitle(140)}</h2>
 					<p class="vrs-card-sum" cond="$document->getSummary(480)">{$document->getSummary(480)}</p>
 					<p class="vrs-card-m">
-						<span class="vrs-card-u" cond="$vrs_list_author_show && $document->getNickName()"><img class="vrs-card-gim" cond="$vrs_cd_gim && $vrs_cd_gim->src" src="{$vrs_cd_gim->src}" alt="{$vrs_cd_gim->title}" title="{$vrs_cd_gim->title}" />{$document->getNickName()}</span>
-						<span class="vrs-card-d"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-clock"></use></svg>{$document->getRegdate('Y.m.d')}</span>
+						<span class="vrs-card-u{$vrs_cd_mcls}" cond="$vrs_list_author_show && $document->getNickName()"><img class="vrs-card-gim" cond="$vrs_cd_gim && $vrs_cd_gim->src" src="{$vrs_cd_gim->src}" alt="{$vrs_cd_gim->title}" title="{$vrs_cd_gim->title}" />{$document->getNickName()}</span>
+						<span class="vrs-card-d"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-clock"></use></svg>{$vrs_card_date}</span>
 						<span class="vrs-card-v" cond="$document->get('readed_count')"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-eye"></use></svg>{number_format($document->get('readed_count'))}</span>
 						<span class="vrs-card-c" cond="$document->getCommentCount()"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-comment"></use></svg>{$document->getCommentCount()}</span>
 						<!--@if($vrs_starpoint_on && $vrs_sp_model && method_exists($vrs_sp_model, 'getDocumentRatedTotalPoint'))-->
 						{@ $vrs_sp_t = $vrs_sp_model->getDocumentRatedTotalPoint($document->document_srl); }
 						<span class="vrs-card-sp" cond="$vrs_sp_t && $vrs_sp_t->avg > 0" title="평균 평점 {number_format($vrs_sp_t->avg, 1)}점 · {$vrs_sp_t->count_members}명"><em aria-hidden="true">★</em>{number_format($vrs_sp_t->avg, 1)}<span cond="$vrs_sp_t->count_members"> ({$vrs_sp_t->count_members})</span></span>
 						<!--@end-->
+						<span class="vrs-pgd vrs-pgd-m" cond="$vrs_list_progress_dot" data-pgd="{$document->document_srl}" aria-hidden="true"></span>
 					</p>
-					<p class="vrs-pg" cond="$vrs_list_progress_show" data-pg="{$document->document_srl}" hidden>
+					<p class="vrs-pg" cond="$vrs_list_progress_bar" data-pg="{$document->document_srl}" hidden>
 						<i></i><em></em>
+					</p>
+					<!-- v1.2.6 노트형(삼성 노트 스타일) 전용 — 다른 목록 모양에서는 CSS 가 감춘다. 순서는 CSS order 로 노트 상자 → 제목 → 날짜 → 진행바 -->
+					<div class="vrs-wz-top">
+						<span class="vrs-wz-star" cond="$document->isNotice()" role="img" aria-label="공지" title="공지"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6.05 6.6.82-4.87 4.55 1.26 6.55L12 17.43l-5.89 3.14 1.26-6.55L2.5 9.47l6.6-.82z"/></svg></span>
+						<div class="vrs-wz-box<!--@if($vrs_wz_thumb)--> vrs-wz-hasth<!--@end-->">
+							<div class="vrs-wz-th" cond="$vrs_wz_thumb"><img src="{$vrs_wz_thumb}" alt="" loading="lazy" width="{$vrs_wz_tw}" height="{$vrs_wz_th}" /></div>
+							<p class="vrs-wz-tx" cond="$vrs_wz_text">{$vrs_wz_text}</p>
+						</div>
+					</div>
+					<p class="vrs-wz-meta">
+						<span class="vrs-wz-date">{$vrs_wz_date}</span>
+						<span class="vrs-pgd vrs-pgd-wz" cond="$vrs_list_progress_dot" data-pgd="{$document->document_srl}" aria-hidden="true"></span>
 					</p>
 				</a>
 			</li>
@@ -275,6 +411,7 @@
 			<input type="hidden" name="mid" value="{$mid}" />
 			<input type="hidden" name="category" value="{$category}" />
 			<input type="hidden" name="order_type" value="{$vrs_sort_cur}" />
+			<input type="hidden" name="sort_index" value="{$vrs_sort_idx_cur}" />
 			<select name="search_target">
 				<option loop="$search_option => $vrs_key, $vrs_val" value="{$vrs_key}" selected="selected"|cond="$search_target == $vrs_key">{$vrs_val}</option>
 			</select>

@@ -6,7 +6,7 @@
 		<!--@end-->
 		<h1 class="vrs-article-t">{$oDocument->getTitle()}</h1>
 		<p class="vrs-article-m">
-			<span class="vrs-article-nick">{$oDocument->getNickName()}</span>
+			<!--@if($oDocument->get('member_srl') > 0)-->{@ $vrs_rd_gim = MemberModel::getGroupImageMark((int)$oDocument->get('member_srl')); }<a class="vrs-article-nick member_{$oDocument->get('member_srl')}" href="#popup_menu_area" onclick="return false"><img class="vrs-article-gim" cond="$vrs_rd_gim && $vrs_rd_gim->src" src="{$vrs_rd_gim->src}" alt="{$vrs_rd_gim->title}" title="{$vrs_rd_gim->title}" />{$oDocument->getNickName()}</a><!--@else--><span class="vrs-article-nick">{$oDocument->getNickName()}</span><!--@end-->
 			<span><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-clock"></use></svg>{$oDocument->getRegdate('Y.m.d H:i')}</span>
 			<span><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-eye"></use></svg>{number_format($oDocument->get('readed_count'))}</span>
 			<span cond="$oDocument->getCommentCount()"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-comment"></use></svg>{$oDocument->getCommentCount()}</span>
@@ -42,7 +42,10 @@
 		</div>
 	</header>
 
-	<div class="vrs-body rhymix_content" id="vrs-body">
+	<!-- v1.2.1: 바깥 래퍼에 rhymix_content 클래스를 두지 않는다.
+	     안쪽 getContent() 래퍼(.document_… rhymix_content xe_content)와 겹쳐 .rhymix_content 가 두 개가 되면
+	     PhotoSwipe 애드온이 같은 사진 클릭에 이미지 뷰어를 두 번 열어, 닫기 버튼을 눌러도 화면이 남는다. -->
+	<div class="vrs-body" id="vrs-body">
 		{$oDocument->getContent(false)}
 	</div>
 

@@ -14,7 +14,14 @@
 	if(!isset($mi->resume_enable) || $mi->resume_enable === '') $mi->resume_enable = 'Y';
 	if(!isset($mi->resume_server) || $mi->resume_server === '') $mi->resume_server = 'Y';
 	if(!isset($mi->resume_notice) || $mi->resume_notice === '') $mi->resume_notice = 'Y';
-	if(!isset($mi->view_list_style) || !in_array($mi->view_list_style, array('card','line'))) $mi->view_list_style = 'card';
+	if(!isset($mi->view_list_style) || !in_array($mi->view_list_style, array('card','line','qr'))) $mi->view_list_style = 'card';
+	/* v1.2.5: 노트형 썸네일 — card_thumb Y 표시(기본)/N 숨김, card_thumb_size 기준 크기(px, 기본 100 → 실제 썸네일 400×250) */
+	if(!isset($mi->card_thumb) || !in_array((string)$mi->card_thumb, array('Y','N'), true)) $mi->card_thumb = 'Y';
+	$mi->card_thumb_size = (isset($mi->card_thumb_size) && is_numeric($mi->card_thumb_size)) ? (int)$mi->card_thumb_size : 100;
+	if($mi->card_thumb_size < 48 || $mi->card_thumb_size > 240) $mi->card_thumb_size = 100;
+	$vrs_card_thumb_show = ((string)$mi->card_thumb !== 'N');
+	/* v1.2.2: 목록 진행 상태 표시 — Y 출력(진행바·퍼센트, 기본), N 출력 안 함, D 점 */
+	if(!isset($mi->list_progress) || !in_array((string)$mi->list_progress, array('Y','N','D'), true)) $mi->list_progress = 'Y';
 	if(!isset($mi->show_admin_panel) || $mi->show_admin_panel === '') $mi->show_admin_panel = 'Y';
 	if(!isset($mi->admin_status) || trim((string)$mi->admin_status) === '') $mi->admin_status = 'PRIVATE';
 	if(!isset($mi->accent)) $mi->accent = '';
@@ -77,6 +84,20 @@
 	$vrs_has_doc = (isset($oDocument) && is_object($oDocument) && $oDocument->isExists());
 	/* 상단 바(.vrs-hd)에 보여 줄 지금 글 제목 — 글 화면 h1 과 같은 제목 텍스트(제목이 없으면 빈 문자열) */
 	$vrs_doc_title = $vrs_has_doc ? trim((string)$oDocument->getTitleText()) : '';
+	/* v1.2.11 빵조각(게시판 위치): 상단 바 왼쪽 '홈 › 게시판 › 분류' — 분류를 고른 목록 화면에서만 분류 이름이 붙는다.
+	   글 화면은 분류 대신 기존처럼 '게시판 › 글 제목'(.vrs-hd-doc)을 보여 준다. */
+	$vrs_home_url = Context::getRequestUri();
+	$vrs_bc_cat = '';
+	/* 템플릿 PHP 블록 구분자와 겹치지 않게 중괄호 대신 if: ... endif; 문법으로 적는다 */
+	if(!$vrs_has_doc && !empty($category) && isset($category_list) && is_array($category_list) && isset($category_list[(int)$category])):
+		$vrs_bc_parts = array();
+		$vrs_bc_p = (int)$category;
+		for($vrs_bc_i = 0; $vrs_bc_p > 0 && isset($category_list[$vrs_bc_p]) && $vrs_bc_i < 10; $vrs_bc_i++):
+			array_unshift($vrs_bc_parts, trim((string)$category_list[$vrs_bc_p]->title));
+			$vrs_bc_p = isset($category_list[$vrs_bc_p]->parent_srl) ? (int)$category_list[$vrs_bc_p]->parent_srl : 0;
+		endfor;
+		$vrs_bc_cat = implode(' › ', $vrs_bc_parts);
+	endif;
 	/* 뷰어로 보기(전체 페이지 모드) — list.html 이 ?vrs_full=1 인 글 화면에서 true 로 표시한다 */
 	$vrs_fullpage = !empty($vrs_fullpage);
 	/* 색 설정(배경·글자색) 버튼·패널을 보여 줄 화면: 글 화면이거나 목록 화면(list.html 이 $vrs_list_screen = true 로 표시한다) */
@@ -95,7 +116,11 @@
 	   ($vrs_list_screen = list.html)에서 글을 보고 있을 때만으로 좁힌다. */
 	$vrs_memo_api = $vrs_skin_base . 'memo.php';
 	$vrs_memo_api_json = json_encode($vrs_memo_api);
-	$vrs_memo_on = ($vrs_is_manager && $vrs_has_doc && !empty($vrs_list_screen));
+	/* v1.2.9: 메모판은 글 화면뿐 아니라 목록 화면에서도 연다(목록 화면은 게시판 공통 노트만).
+	   $vrs_memo_list_only = 글 없이 목록만 보는 화면 — 상단 바 다크모드 왼쪽 버튼과 노트 전용 패널 */
+	$vrs_memo_on = ($vrs_is_manager && !empty($vrs_list_screen));
+	$vrs_memo_list_only = ($vrs_memo_on && !$vrs_has_doc);
+	$vrs_memo_list_json = $vrs_memo_list_only ? 'true' : 'false';
 	$vrs_is_admin_json = (isset($logged_info->is_admin) && $logged_info->is_admin === 'Y') ? 'true' : 'false';
 
 	/* 게시판 평점(StarPoint) v0.3.2 — 스킨 설정을 켰고 StarPoint 모듈이 실제로 있을 때만 표시한다 */
@@ -127,5 +152,16 @@
 	$vrs_pwa_short = preg_replace('/\s+/u', '', $vrs_pwa_title);
 	if(function_exists('mb_substr')) $vrs_pwa_short = mb_substr($vrs_pwa_short, 0, 12, 'UTF-8');
 	$vrs_pwa_start = Context::getRequestUri() . ($vrs_mid !== '' ? $vrs_mid : '');
+	/* v1.2.10 게시판별 웹앱 아이콘 — 프리셋(pwa_icon: default|book|memo|lock → img/pwa/<preset>-180|192|512.png) 또는
+	   직접 주소(pwa_icon_url, 있으면 프리셋보다 우선: 매니페스트 192·512 와 아이폰 180 모두 이 주소를 쓴다).
+	   설정이 비어 있는 게시판은 default — 지금까지 쓰던 문하우스 뷰어 아이콘 그대로다. */
+	if(!isset($mi->pwa_icon) || !in_array((string)$mi->pwa_icon, array('default','book','memo','lock'), true)) $mi->pwa_icon = 'default';
+	$vrs_pwa_icon_url = isset($mi->pwa_icon_url) ? trim((string)$mi->pwa_icon_url) : '';
+	if($vrs_pwa_icon_url !== '' && (strlen($vrs_pwa_icon_url) > 300 || !preg_match('#^(https?://[^\s"\'<>]+|/[^\s"\'<>]*)$#i', $vrs_pwa_icon_url))) $vrs_pwa_icon_url = '';
+	if($vrs_pwa_icon_url !== '') $vrs_pwa_icon_180 = $vrs_pwa_icon_url;
+	elseif($mi->pwa_icon !== 'default') $vrs_pwa_icon_180 = $vrs_icon_base . 'pwa/' . $mi->pwa_icon . '-180.png';
+	else $vrs_pwa_icon_180 = $vrs_icon_base . 'apple-touch-icon-180.png';
 	$vrs_manifest_href = $vrs_skin_base . 'manifest.php?mid=' . rawurlencode($vrs_mid) . '&title=' . rawurlencode($vrs_pwa_title) . '&short=' . rawurlencode($vrs_pwa_short) . '&start=' . rawurlencode($vrs_pwa_start);
+	if($vrs_pwa_icon_url !== '') $vrs_manifest_href .= '&icon_url=' . rawurlencode($vrs_pwa_icon_url);
+	else $vrs_manifest_href .= '&icon=' . rawurlencode($mi->pwa_icon);
 }

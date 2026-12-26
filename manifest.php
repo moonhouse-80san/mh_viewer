@@ -58,6 +58,20 @@ if ($short === '')
 	$short = (function_exists('mb_substr')) ? mb_substr($title, 0, 12, 'UTF-8') : substr($title, 0, 12);
 }
 
+/* v1.2.10: 게시판별 웹앱 아이콘 — icon=book|memo|lock 프리셋(img/pwa/<preset>-192.png · -512.png),
+   또는 icon_url=직접 이미지 주소(있으면 프리셋보다 우선, 192·512 모두 이 주소). 없으면 기본 문하우스 아이콘.
+   icon_url 은 같은 사이트가 헤더·설정에서 정리해 넘기지만, 공개 주소라 여기서도 한 번 더 거른다. */
+$icon = isset($_GET['icon']) && is_string($_GET['icon']) ? strtolower(trim($_GET['icon'])) : '';
+if (!in_array($icon, array('book', 'memo', 'lock'), true))
+{
+	$icon = '';
+}
+$icon_url = isset($_GET['icon_url']) && is_string($_GET['icon_url']) ? trim($_GET['icon_url']) : '';
+if ($icon_url !== '' && (strlen($icon_url) > 300 || !preg_match('#^(https?://[^\s"\'<>]+|/[^\s"\'<>]*)$#i', $icon_url)))
+{
+	$icon_url = '';
+}
+
 /* 요청한 사이트 주소 (뒤에서 start 주소를 검증·보정하는 데 쓴다) */
 $host = isset($_SERVER['HTTP_HOST']) ? strtolower($_SERVER['HTTP_HOST']) : '';
 if (!preg_match('/^[a-z0-9.\-]+(:[0-9]{1,5})?$/', $host))
@@ -93,6 +107,33 @@ if (!$start_ok)
 	$start = $scheme . '://' . $host . $start_path;
 }
 
+/* 아이콘 목록 — v1.2.10: 직접 URL > 프리셋(book/memo/lock) > 기본(문하우스 뷰어) 순으로 고른다.
+   프리셋 PNG 는 바탕을 꽉 채우고 심볼을 가운데 60% 안에 두어 'any' 와 'maskable' 둘 다에 쓴다. */
+$icons = array(
+	array('src' => 'img/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'),
+	array('src' => 'img/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'),
+	array('src' => 'img/icon-maskable-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'maskable'),
+	array('src' => 'img/icon-maskable-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'),
+	array('src' => 'img/icon.svg', 'sizes' => 'any', 'type' => 'image/svg+xml', 'purpose' => 'any'),
+);
+if ($icon_url !== '')
+{
+	$icons = array(
+		array('src' => $icon_url, 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'),
+		array('src' => $icon_url, 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'),
+	);
+}
+elseif ($icon !== '')
+{
+	$preset = 'img/pwa/' . $icon;
+	$icons = array(
+		array('src' => $preset . '-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'),
+		array('src' => $preset . '-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'),
+		array('src' => $preset . '-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'maskable'),
+		array('src' => $preset . '-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'),
+	);
+}
+
 /* 같은 앱임을 알아보는 id (출처 기준 경로). scope 는 사이트 전체 */
 $manifest = array(
 	'id' => $start_path,
@@ -108,13 +149,7 @@ $manifest = array(
 	'orientation' => 'any',
 	'theme_color' => '#1c1610',
 	'background_color' => '#f6f2e9',
-	'icons' => array(
-		array('src' => 'img/icon-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'),
-		array('src' => 'img/icon-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'),
-		array('src' => 'img/icon-maskable-192.png', 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'maskable'),
-		array('src' => 'img/icon-maskable-512.png', 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'),
-		array('src' => 'img/icon.svg', 'sizes' => 'any', 'type' => 'image/svg+xml', 'purpose' => 'any'),
-	),
+	'icons' => $icons,
 	'prefer_related_applications' => false,
 );
 

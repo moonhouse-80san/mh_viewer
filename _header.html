@@ -25,11 +25,18 @@
 </script>
 
 <!--@if($vrs_color_ui)-->
-<!-- 색 깜빡임 방지: 글·목록 화면에서 방문자가 고른 배경·글자색(localStorage vrs:colors) 또는 스킨 설정 기본 색(v1.0.2)을 그리기 전에 html 에 표시한다 -->
+<!-- 색 깜빡임 방지: 글·목록 화면에서 방문자가 고른 배경·글자색 또는 스킨 설정 기본 색(v1.0.2)을 그리기 전에 html 에 표시한다.
+     v1.2.5: 색은 게시판별 키(localStorage vrs:colors:<mid>, mid 가 없으면 vrs:colors:srl<module_srl>)에 저장한다.
+     게시판별 키가 없을 때만 예전 공통 키 vrs:colors 를 1회 fallback 으로 읽는다(저장은 게시판별 키에만). -->
 <script>
 (function () {
 	try {
-		var raw = window.localStorage ? window.localStorage.getItem('vrs:colors') : null;
+		var mid = '{$vrs_mid}', msrl = '{$vrs_module_srl}';
+		var bid = String(mid || '').replace(/[^A-Za-z0-9_-]/g, '');
+		if (!bid) bid = msrl ? ('srl' + msrl) : 'default';
+		var ls = window.localStorage;
+		var raw = ls ? ls.getItem('vrs:colors:' + bid) : null;
+		if (raw === null && ls) raw = ls.getItem('vrs:colors');
 		if (!raw) return;
 		var o = JSON.parse(raw), re = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 		var norm = function (v) {
@@ -54,13 +61,17 @@
 </script>
 <!--@end-->
 
-<!-- 목록 모양 깜빡임 방지: 방문자가 고른 값(vrs:list_style)이 있으면 그것, 없으면 스킨 설정 -->
+<!-- 목록 모양 깜빡임 방지: 이 게시판에서 고른 값(v1.2.10: localStorage vrs:list_style:<mid>, mid 없으면 vrs:list_style:srl<module_srl>)이 있으면 그것, 없으면 스킨 설정.
+     예전 공통 키 vrs:list_style 은 읽지 않는다(남은 공통 값이 게시판 기본값을 덮지 않게). -->
 <script>
 (function () {
 	try {
-		var s = window.localStorage ? window.localStorage.getItem('vrs:list_style') : null;
-		if (s !== 'card' && s !== 'line') s = '{$mi->view_list_style}';
-		document.documentElement.classList.add(s === 'line' ? 'vrs-ls-line' : 'vrs-ls-card');
+		var mid = '{$vrs_mid}', msrl = '{$vrs_module_srl}';
+		var bid = String(mid || '').replace(/[^A-Za-z0-9_-]/g, '');
+		if (!bid) bid = (msrl && msrl !== '0') ? ('srl' + msrl) : 'default';
+		var s = window.localStorage ? window.localStorage.getItem('vrs:list_style:' + bid) : null;
+		if (s !== 'card' && s !== 'line' && s !== 'qr') s = '{$mi->view_list_style}';
+		document.documentElement.classList.add(s === 'line' ? 'vrs-ls-line' : (s === 'qr' ? 'vrs-ls-qr' : 'vrs-ls-card'));
 	} catch (e) {}
 })();
 </script>
@@ -115,7 +126,7 @@ window.vrsMbarConfig = {
 <!-- 관리자 전용 메모판(v0.2.31) — 글마다 서버(files/vrs_memo/<문서번호>.json)에 저장. 본문 우측(좁은 화면은 아래 시트) -->
 <load target="css/memo.css" />
 <script>
-window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, admin: {$vrs_is_admin_json} };
+window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, module_srl: {$vrs_module_srl}, list: {$vrs_memo_list_json}, admin: {$vrs_is_admin_json} };
 </script>
 <load target="js/memo.js" type="body" />
 <!--@end-->
@@ -141,7 +152,7 @@ window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, admin: 
 <meta name="mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-title" content="{$vrs_pwa_short}" />
-<link rel="apple-touch-icon" sizes="180x180" href="{$vrs_icon_base}apple-touch-icon-180.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="{$vrs_pwa_icon_180}" />
 <!--@end-->
 
 <div id="vrs-app" class="vrs vrs-liststyle-{$mi->view_list_style}"
@@ -161,25 +172,37 @@ window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, admin: 
 	data-book-spread="{$mi->book_spread}"
 	data-book-wheel="{$mi->book_wheel}"
 	data-list-style="{$mi->view_list_style}"
+	data-list-progress="{$mi->list_progress}"
 	data-read-width="{$mi->read_width}"
 	data-line-height="{$mi->line_height}"
 	data-font="{$vrs_font_size}"
 	data-admin-status="{$mi->admin_status}"
 	data-x-tools="{$mi->x_tools}"
 	data-x-offline="{$mi->x_offline}"
-	style="--vrs-read-width:{$mi->read_width};--vrs-line-height:{$mi->line_height};<!--@if($vrs_font_size)-->--vrs-font:{$vrs_font_size}px;<!--@end--><!--@if($vrs_accent_css)-->--vrs-accent:{$vrs_accent_css};<!--@end-->"
+	style="--vrs-read-width:{$mi->read_width};--vrs-line-height:{$mi->line_height};<!--@if($vrs_font_size)-->--vrs-font:{$vrs_font_size}px;<!--@end--><!--@if($vrs_accent_css)-->--vrs-accent:{$vrs_accent_css};<!--@end-->--vrs-ct:{$mi->card_thumb_size}px;"
 >
 	<div id="vrs-hd" class="vrs-hd">
 		<div class="vrs-hd-in">
-			<a class="vrs-brand" href="{getUrl('','mid',$mid,'document_srl','')}">
-				<span class="vrs-i" aria-hidden="true"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-book"></use></svg></span>
-				<span class="vrs-brand-tx">{$module_info->browser_title}</span>
-			</a>
+			<!-- v1.2.11 빵조각(게시판 위치): 상단 바 왼쪽 '홈 › 게시판 › 분류' — 게시판 이름(.vrs-brand) 앞에 둔다 -->
+			<nav class="vrs-bc" aria-label="현재 위치">
+				<a class="vrs-bc-home" href="{$vrs_home_url}" title="홈" aria-label="홈">
+					<span class="vrs-i" aria-hidden="true"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-home"></use></svg></span><span class="vrs-bc-home-tx">홈</span>
+				</a>
+				<span class="vrs-bc-sep" aria-hidden="true">›</span>
+				<a class="vrs-brand" href="{getUrl('','mid',$mid,'document_srl','')}">
+					<span class="vrs-i" aria-hidden="true"><svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-book"></use></svg></span>
+					<span class="vrs-brand-tx">{$module_info->browser_title}</span>
+				</a>
+				<!--@if($vrs_bc_cat !== '')-->
+				<span class="vrs-bc-sep" aria-hidden="true">›</span>
+				<span class="vrs-bc-cat" title="{$vrs_bc_cat}">{$vrs_bc_cat}</span>
+				<!--@end-->
+			</nav>
 
 			<!-- 게시판 이름 오른쪽에 지금 글 제목 한 줄(글 화면 h1 과 같은 제목). 길면 말줄임, 전체 제목은 title 로 -->
 			<!--@if($vrs_doc_title !== '')-->
 			<span class="vrs-hd-doc" title="{escape($vrs_doc_title, false)}">
-				<span class="vrs-hd-doc-sep" aria-hidden="true"></span>
+				<span class="vrs-hd-doc-sep" aria-hidden="true">›</span>
 				<span class="vrs-hd-doc-tx">{$oDocument->getTitle()}</span>
 			</span>
 			<!--@end-->
@@ -209,6 +232,12 @@ window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, admin: 
 				</button>
 				<span class="vrs-sep" aria-hidden="true"></span>
 				<!--@end-->
+				<!--@if($vrs_memo_list_only)-->
+				<!-- v1.2.9 목록 화면: 관리자 메모판 — 게시판 공통 노트를 목록에서 바로 연다. 다크모드 토글 바로 왼쪽 -->
+				<button type="button" class="vrs-btn vrs-memo-tg" id="vrs-memo-tg" aria-haspopup="dialog" aria-expanded="false" aria-controls="vrs-memo" title="메모판 — 이 게시판의 공통 노트를 봅니다" aria-label="메모판">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-memo"></use></svg><span class="vrs-btn-tx">메모</span>
+				</button>
+				<!--@end-->
 				<button type="button" class="vrs-btn vrs-btn-i" id="vrs-scheme" title="밝게/어둡게" aria-label="밝게/어둡게">
 					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-moon"></use></svg>
 				</button>
@@ -218,7 +247,7 @@ window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, admin: 
 					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-palette"></use></svg><span class="vrs-btn-tx">색</span>
 				</button>
 				<!--@end-->
-				<!--@if($vrs_memo_on)-->
+				<!--@if($vrs_memo_on && $vrs_has_doc)-->
 				<!-- 관리자 전용 메모판 — 이 글의 메모를 본문 오른쪽에 적어 둔다 (js/memo.js) -->
 				<button type="button" class="vrs-btn vrs-memo-tg" id="vrs-memo-tg" aria-haspopup="dialog" aria-expanded="false" aria-controls="vrs-memo" title="메모판 — 이 글의 메모를 본문 오른쪽에 적어 둡니다" aria-label="메모판">
 					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-memo"></use></svg><span class="vrs-btn-tx">메모</span>
@@ -289,7 +318,7 @@ window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, admin: 
 	</div>
 	<!--@if($vrs_memo_on)-->
 	<!-- 관리자 전용 메모판: 글마다 서버에 저장, js/memo.js 가 항목을 채운다 -->
-	<aside class="vrs-memo" id="vrs-memo" role="dialog" aria-label="메모판" hidden>
+	<aside class="vrs-memo<!--@if($vrs_memo_list_only)--> is-listonly<!--@end-->" id="vrs-memo" role="dialog" aria-label="메모판" hidden>
 		<div class="vrs-memo-hd">
 		<span class="vrs-memo-ic" aria-hidden="true"><svg width="16" height="16"><use href="#vrs-i-memo"></use></svg></span>
 		<strong class="vrs-memo-t">메모판</strong>

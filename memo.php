@@ -45,6 +45,8 @@
  *        → { ok, srl, module_srl, updated, next_no, notes:[{id,no,title,body,at,updated}] }
  *   POST { action:"notes_save", srl, notes:[...], next_no? } : 검증·정리 후 저장하고 저장된 notes·next_no 반환
  *   클라이언트가 보낸 module_srl 은 쓰지 않고 srl 로 조회한 문서의 실제 module_srl 을 쓴다.
+ *   v1.2.9: 목록 화면처럼 글 번호가 없으면(srl 0) notes_get·notes_save 만 module_srl 로 받는다 —
+ *          게시판이 있는지와 최고관리자·그 게시판 관리자 권한을 확인한 뒤 그 게시판 노트를 읽고 쓴다.
  *   파일: files/vrs_memo/notes_<해시>.json (DB 스키마 변경 없음, 기존 .htaccess 로 웹 차단)
  *   no(번호): 양의 정수면 유지하고, 없거나 잘못됐거나 겹치면 next_no 이상의 빈 번호를 차례로 준다.
  *   next_no 는 줄어들지 않는다 — 노트를 지워도 그 번호를 다시 쓰지 않는다.
@@ -1298,12 +1300,12 @@ function vrs_notes_read($module_srl)
 				if (isset($saved['notes']) && is_array($saved['notes']))
 				{
 					$clean_next = 0;
-					$notes = vrs_notes_clean($saved['notes'], $stored_next, $clean_next);
+					$notes = vrs_notes_clean($saved['notes'], 1, $clean_next);
 					$next_no = $clean_next;
 				}
 				else
 				{
-					$next_no = max(1, $stored_next);
+					$next_no = 1;
 				}
 			}
 		}
@@ -1383,47 +1385,80 @@ else
 	$srl = (int)($_GET['srl'] ?? 0);
 }
 
-if ($srl <= 0)
+$notes_list_only = ($srl <= 0 && $method === 'POST' && ($action === 'notes_get' || $action === 'notes_save'));
+$notes_module_srl = 0;
+if ($notes_list_only)
 {
-	vrs_memo_json(array('ok' => false, 'message' => '문서번호가 없습니다.'), 400);
-}
-
-/* 글 존재 확인 */
-$oDocument = DocumentModel::getDocument($srl, false, false, false);
-if (!$oDocument->isExists())
-{
-	vrs_memo_json(array('ok' => false, 'message' => '글을 찾을 수 없습니다.'), 404);
-}
-
-/* 권한: 최고관리자이거나, 그 글이 있는 게시판의 관리자만 */
-$is_admin = (!empty($logged_info->is_admin) && $logged_info->is_admin === 'Y');
-if (!$is_admin)
-{
-	$module_info = ModuleModel::getModuleInfoByModuleSrl((int)$oDocument->get('module_srl'));
+	/* v1.2.9: 목록 화면(글 번호 없음) — 게시판 번호(module_srl)만으로 그 게시판의 공통 노트를 읽고 쓴다.
+	   보낸 번호를 그대로 믿지 않고 게시판이 있는지, 최고관리자·그 게시판 관리자인지 먼저 확인한다. */
+	$notes_module_srl = (int)($input['module_srl'] ?? 0);
+	if ($notes_module_srl <= 0)
+	{
+		vrs_memo_json(array('ok' => false, 'message' => '문서번호 또는 게시판 번호가 없습니다.'), 400);
+	}
+	$module_info = ModuleModel::getModuleInfoByModuleSrl($notes_module_srl);
 	if (!$module_info || empty($module_info->module_srl))
 	{
 		vrs_memo_json(array('ok' => false, 'message' => '게시판 정보를 찾을 수 없습니다.'), 404);
 	}
-	$grant = ModuleModel::getGrant($module_info, $logged_info);
-	if (empty($grant->manager))
+	$is_admin = (!empty($logged_info->is_admin) && $logged_info->is_admin === 'Y');
+	if (!$is_admin)
 	{
-		vrs_memo_json(array('ok' => false, 'message' => '이 게시판의 관리자만 메모판을 쓸 수 있습니다.'), 403);
+		$grant = ModuleModel::getGrant($module_info, $logged_info);
+		if (empty($grant->manager))
+		{
+			vrs_memo_json(array('ok' => false, 'message' => '이 게시판의 관리자만 메모판을 쓸 수 있습니다.'), 403);
+		}
 	}
 }
-
-$dir = vrs_memo_dir();
-$file = $dir . '/' . vrs_hash_name('memo', $srl) . '.json';
-if (!is_file($file) && is_file($dir . '/' . $srl . '.json'))
+else
 {
-	/* v0.3.0 이전 이름(<문서번호>.json)을 추측할 수 없는 이름으로 옮긴다 */
-	@rename($dir . '/' . $srl . '.json', $file);
+	if ($srl <= 0)
+	{
+		vrs_memo_json(array('ok' => false, 'message' => '문서번호가 없습니다.'), 400);
+	}
+
+	/* 글 존재 확인 */
+	$oDocument = DocumentModel::getDocument($srl, false, false, false);
+	if (!$oDocument->isExists())
+	{
+		vrs_memo_json(array('ok' => false, 'message' => '글을 찾을 수 없습니다.'), 404);
+	}
+
+	/* 권한: 최고관리자이거나, 그 글이 있는 게시판의 관리자만 */
+	$is_admin = (!empty($logged_info->is_admin) && $logged_info->is_admin === 'Y');
+	if (!$is_admin)
+	{
+		$module_info = ModuleModel::getModuleInfoByModuleSrl((int)$oDocument->get('module_srl'));
+		if (!$module_info || empty($module_info->module_srl))
+		{
+			vrs_memo_json(array('ok' => false, 'message' => '게시판 정보를 찾을 수 없습니다.'), 404);
+		}
+		$grant = ModuleModel::getGrant($module_info, $logged_info);
+		if (empty($grant->manager))
+		{
+			vrs_memo_json(array('ok' => false, 'message' => '이 게시판의 관리자만 메모판을 쓸 수 있습니다.'), 403);
+		}
+	}
+
+	$dir = vrs_memo_dir();
+	$file = $dir . '/' . vrs_hash_name('memo', $srl) . '.json';
+	if (!is_file($file) && is_file($dir . '/' . $srl . '.json'))
+	{
+		/* v0.3.0 이전 이름(<문서번호>.json)을 추측할 수 없는 이름으로 옮긴다 */
+		@rename($dir . '/' . $srl . '.json', $file);
+	}
 }
 
 /* ---------------------------------------------------- 게시판 공통 노트 (v1.1.2) */
 if ($method === 'POST' && ($action === 'notes_get' || $action === 'notes_save'))
 {
-	/* 클라이언트가 보낸 module_srl 은 믿지 않는다 — srl 로 조회한 문서의 실제 게시판 번호를 쓴다 */
-	$notes_module_srl = (int)$oDocument->get('module_srl');
+	/* 글 화면이면 클라이언트가 보낸 module_srl 은 믿지 않는다 — srl 로 조회한 문서의 실제 게시판 번호를 쓴다.
+	   목록 화면($notes_list_only)이면 위에서 권한까지 확인한 게시판 번호를 그대로 쓴다(v1.2.9). */
+	if (!$notes_list_only)
+	{
+		$notes_module_srl = (int)$oDocument->get('module_srl');
+	}
 	if ($notes_module_srl <= 0)
 	{
 		vrs_memo_json(array('ok' => false, 'message' => '게시판 정보를 찾을 수 없습니다.'), 404);
@@ -1464,12 +1499,10 @@ if ($method === 'POST' && ($action === 'notes_get' || $action === 'notes_save'))
 	{
 		vrs_memo_json(array('ok' => false, 'message' => '노트는 최대 ' . VRS_NOTES_MAX_ITEMS . '개까지 저장할 수 있습니다.'), 400);
 	}
-	$client_next = (isset($input['next_no']) && is_numeric($input['next_no']) && (int)$input['next_no'] > 0) ? (int)$input['next_no'] : 0;
-	$saved = vrs_with_lock($notes_file, function () use ($notes_module_srl, $notes_in, $client_next) {
+	$saved = vrs_with_lock($notes_file, function () use ($notes_module_srl, $notes_in) {
 		$cur = vrs_notes_read($notes_module_srl);
-		$floor = max((int)$cur['next_no'], (int)$client_next);
 		$clean_next = 0;
-		$notes = vrs_notes_clean($notes_in, $floor, $clean_next);
+		$notes = vrs_notes_clean($notes_in, 1, $clean_next);
 		$now = time();
 		if (!vrs_notes_write($notes_module_srl, $notes, $clean_next, $now))
 		{

@@ -259,8 +259,8 @@
 			<!--@foreach($document_list as $vrs_doc)-->
 			<li class="vrs-drawer-it<!--@if($vrs_doc->document_srl == $oDocument->document_srl)--> on<!--@end-->" data-doc="{$vrs_doc->document_srl}">
 				<a href="{getUrl('document_srl', $vrs_doc->document_srl, 'vrs_full', $vrs_fullpage ? '1' : '')}">
-					<span class="vrs-drawer-t">{$vrs_doc->getTitle(80)}</span>
-					<span class="vrs-pg vrs-pg-sm" data-pg="{$vrs_doc->document_srl}" hidden><i></i></span>
+					<span class="vrs-drawer-t"><span class="vrs-pgd vrs-pgd-sm" cond="$mi->list_progress === 'D'" data-pgd="{$vrs_doc->document_srl}" aria-hidden="true"></span>{$vrs_doc->getTitle(80)}</span>
+					<span class="vrs-pg vrs-pg-sm" cond="$mi->list_progress === 'Y'" data-pg="{$vrs_doc->document_srl}" hidden><i></i></span>
 				</a>
 			</li>
 			<!--@end-->
