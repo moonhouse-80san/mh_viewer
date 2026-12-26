@@ -6,7 +6,8 @@
      · 읽기      : 음성으로 읽어주기(speechSynthesis) + 끝까지 읽으면 다음 글로 자동 이동
      · 오프라인  : 이 글을 기기에 저장해 인터넷 없이 다시 읽기 (sw.js 와 함께 동작)
    viewer.js 가 내놓는 window.vrsViewer 창구만 쓴다(문단 목록·이동·현재 위치·진행률).
-   설정은 localStorage 'vrs:x', 북마크는 'vrs:bm:<회원>', 오프라인 목록은 'vrs:off'. */
+   설정은 localStorage 'vrs:x'(패널 탭·읽어주기)와 'vrs:type:<mid>'(v1.2.10 게시판별 글꼴·줄 간격),
+   북마크는 'vrs:bm:<회원>', 오프라인 목록은 'vrs:off'. */
 (function (window, document) {
 	'use strict';
 
@@ -20,6 +21,8 @@
 	var cfg = {
 		api: ds.api || '',
 		pwa: ds.pwa || '',
+		mid: ds.mid || '',
+		moduleSrl: ds.moduleSrl || '0',
 		offline: ds.xOffline !== 'N',
 		srl: viewerEl.getAttribute('data-srl') || '',
 		uid: uid || 'guest',
@@ -47,6 +50,13 @@
 	}
 	function nowSec() { return Math.floor(Date.now() / 1000); }
 	function genId() { return 'b' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+	/* 게시판별 저장 꼬리표 (v1.2.10) — mid → srl<module_srl> → default (viewer.js 의 boardBid 와 같은 규칙) */
+	function boardBid() {
+		var m = String(cfg.mid || '').replace(/[^A-Za-z0-9_-]/g, '');
+		if (m) return m;
+		var s = String(cfg.moduleSrl || '').replace(/[^0-9]/g, '');
+		return (s && s !== '0') ? ('srl' + s) : 'default';
+	}
 	function csrf() {
 		var m = $("meta[name='csrf-token']");
 		return m ? (m.getAttribute('content') || '') : '';
@@ -73,6 +83,14 @@
 	var X = jget('vrs:x', {});
 	if (!X || typeof X !== 'object') X = {};
 	function saveX() { lsSet('vrs:x', JSON.stringify(X)); }
+
+	/* v1.2.10: 글꼴·줄 간격은 게시판별 키 vrs:type:<mid> 에 { font, lh } 로 따로 기억한다.
+	   이 게시판에서 고른 값이 없으면 스킨 기본(시스템 글꼴·스킨 줄 간격)을 따르고, 예전 공통 vrs:x 의
+	   font·lh 는 읽지 않는다. 패널 마지막 탭(tab)과 읽어주기(voice·rate·next)는 기기 설정이라 vrs:x 공통으로 둔다. */
+	var TYPE_KEY = 'vrs:type:' + boardBid();
+	var TY = jget(TYPE_KEY, {});
+	if (!TY || typeof TY !== 'object') TY = {};
+	function saveType() { lsSet(TYPE_KEY, JSON.stringify(TY)); }
 
 	/* ------------------------------------------------------------------ 시작 */
 	function start() {
@@ -496,10 +514,10 @@
 
 	function applyType() {
 		var f = null;
-		FONTS.forEach(function (x) { if (x.k === (X.font || '')) f = x; });
+		FONTS.forEach(function (x) { if (x.k === (TY.font || '')) f = x; });
 		if (f && f.css) { app.style.setProperty('--vrs-xfont', f.css); app.classList.add('vrs-xf'); }
 		else { app.style.removeProperty('--vrs-xfont'); app.classList.remove('vrs-xf'); }
-		if (X.lh) app.style.setProperty('--vrs-line-height', X.lh);
+		if (TY.lh) app.style.setProperty('--vrs-line-height', TY.lh);
 		else if (origLH) app.style.setProperty('--vrs-line-height', origLH);
 		else app.style.removeProperty('--vrs-line-height');
 		if (V) V.relayout();
@@ -516,8 +534,8 @@
 	}
 	function typeInit() {
 		function draw() {
-			segBuild('#vrs-xt-font', FONTS, X.font || '', function (k) { X.font = k; saveX(); applyType(); draw(); });
-			segBuild('#vrs-xt-lh', LHS, X.lh || '', function (k) { X.lh = k; saveX(); applyType(); draw(); });
+			segBuild('#vrs-xt-font', FONTS, TY.font || '', function (k) { TY.font = k; saveType(); applyType(); draw(); });
+			segBuild('#vrs-xt-lh', LHS, TY.lh || '', function (k) { TY.lh = k; saveType(); applyType(); draw(); });
 		}
 		draw();
 	}

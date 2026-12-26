@@ -5,12 +5,14 @@
  * 퀵메뉴를 숨기고 스크롤도 멈춘다. 뷰어로 보기(전체 페이지 모드, vrs_full=1)에서도 그대로 동작한다.
  *
  * 저장 키는 모두 vrs:as_* — 사이트의 자동스크롤 애드온(autoScrollState 등)과 겹치지 않는다.
- *   vrs:as_state    'ON' | 'OFF'   시작 상태(새로고침 시 이어서 시작)
- *   vrs:as_speed    '0.9'          다이얼로 고른 속도 (0.2 ~ 2.0)
+ *   v1.2.10: 상태·속도·닫기 기한·접힘은 게시판별 키(...:<mid>, mid 없으면 srl<module_srl>, 없으면 default)에
+ *   따로 기억한다. 퀵메뉴 위치(vrs:as_pos)만 화면 위 위젯 자리라 기기 공통이다.
+ *   vrs:as_state:<mid>    'ON' | 'OFF'   시작 상태(새로고침 시 이어서 시작)
+ *   vrs:as_speed:<mid>    '0.9'          다이얼로 고른 속도 (0.2 ~ 2.0)
  *   vrs:as_pos      {"rx":..,"top":..}  끌어서 옮긴 위치 — rx 는 본문 오른쪽 선 기준 가로 오프셋, top 은 화면 기준 top
  *                   (v1.0.1 이전 {"top","left"} 는 처음 적용할 때 rx 로 한 번 옮긴다)
- *   vrs:as_hidden_until  닫기(X) 후 다시 보일 시각(ms)
- *   vrs:as_collapsed 'Y' | 'N'      라벨 두 번 누르기로 접은 상태
+ *   vrs:as_hidden_until:<mid>  닫기(X) 후 다시 보일 시각(ms)
+ *   vrs:as_collapsed:<mid> 'Y' | 'N'      라벨 두 번 누르기로 접은 상태
  *
  * 설정값은 _header.html 이 window.vrsAutoscrollConfig 로 넣어 준다(skin.xml 의 자동 스크롤 항목).
  */
@@ -23,6 +25,16 @@
 	var viewer = document.getElementById('vrs-viewer');
 	if (!app || !viewer) return;
 
+	/* 게시판별 저장 꼬리표 (v1.2.10) — mid → srl<module_srl> → default (viewer.js 의 boardBid 와 같은 규칙) */
+	function boardBid() {
+		var ds = app.dataset || {};
+		var m = String(ds.mid || '').replace(/[^A-Za-z0-9_-]/g, '');
+		if (m) return m;
+		var s = String(ds.moduleSrl || '').replace(/[^0-9]/g, '');
+		return (s && s !== '0') ? ('srl' + s) : 'default';
+	}
+	var BB = boardBid();
+
 	/* PC/모바일 출력 여부 (스킨 설정) — 모바일은 폭 768px 이하 또는 모바일 UA */
 	var isMobile = (function () {
 		if (window.matchMedia && window.matchMedia('(max-width: 768px)').matches) return true;
@@ -31,11 +43,11 @@
 	if (isMobile ? cfg.mobile !== 'Y' : cfg.pc === 'N') return;
 
 	var K = {
-		state: 'vrs:as_state',
-		speed: 'vrs:as_speed',
+		state: 'vrs:as_state:' + BB,
+		speed: 'vrs:as_speed:' + BB,
 		pos: 'vrs:as_pos',
-		until: 'vrs:as_hidden_until',
-		collapsed: 'vrs:as_collapsed'
+		until: 'vrs:as_hidden_until:' + BB,
+		collapsed: 'vrs:as_collapsed:' + BB
 	};
 	var MIN_SPEED = 0.2, MAX_SPEED = 2.0;
 	var GAP_EXTRA = 12;            /* 상단 바 아래 최소 여백 */

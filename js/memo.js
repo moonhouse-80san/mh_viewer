@@ -29,7 +29,8 @@
 	'use strict';
 
 	var cfg = window.vrsMemoConfig || {};
-	if (!cfg.api || !cfg.srl) return;
+	/* v1.2.9: 목록 화면(글 번호 없음, list=true)에서는 게시판 공통 노트만 연다 — api 와 게시판 번호(module_srl)가 있으면 시작한다 */
+	if (!cfg.api || !(Number(cfg.srl) > 0 || (cfg.list && Number(cfg.module_srl) > 0))) return;
 
 	function el(id) { return document.getElementById(id); }
 	function pad2(n) { return (n < 10 ? '0' : '') + n; }
@@ -68,6 +69,8 @@
 		var btn = el('vrs-memo-tg');
 		var panel = el('vrs-memo');
 		if (!btn || !panel) return;
+		/* v1.2.9 목록 화면: 글 번호가 없다 — 이 글의 메모(불러오기·저장·반영)는 쓰지 않고 게시판 공통 노트만 쓴다 */
+		var listOnly = !(Number(cfg.srl) > 0);
 
 		var listEl = el('vrs-memo-list');
 		var emptyEl = el('vrs-memo-empty');
@@ -92,7 +95,16 @@
 		var bkBtnEl = el('vrs-memo-bkb');
 		var bkBoxEl = el('vrs-memo-bk');
 
-		var KEY_OPEN = 'vrs:memo_open';
+		/* v1.2.10: 메모판 열림 상태는 게시판별 키(vrs:memo_open:<mid>, mid 없으면 srl<module_srl>, 없으면 default).
+		   자동 삭제(vrs:memo_autodel)는 편집 동작 설정이라 공통, 되돌리기(vrs:memo_undo:<srl>)는 글 번호별 그대로 */
+		function boardBid() {
+			var ds = app.dataset || {};
+			var m = String(ds.mid || '').replace(/[^A-Za-z0-9_-]/g, '');
+			if (m) return m;
+			var s = String(ds.moduleSrl || '').replace(/[^0-9]/g, '');
+			return (s && s !== '0') ? ('srl' + s) : 'default';
+		}
+		var KEY_OPEN = 'vrs:memo_open:' + boardBid();
 		var KEY_AUTODEL = 'vrs:memo_autodel';
 		var KEY_UNDO = 'vrs:memo_undo:';
 		var MAX_ITEMS = 100;
@@ -135,7 +147,7 @@
 		}
 		function setCount() {
 			if (cntEl) cntEl.textContent = items.length + '개';
-			if (emptyEl) emptyEl.hidden = notesOpen || items.length > 0;
+			if (emptyEl) emptyEl.hidden = notesOpen || listOnly || items.length > 0;
 		}
 		function genId() {
 			return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -457,6 +469,7 @@
 		}
 
 		function load() {
+			if (listOnly) { loaded = true; return Promise.resolve(); }   /* v1.2.9 목록 화면: 이 글의 메모는 불러오지 않는다 */
 			if (loaded) return Promise.resolve();
 			if (loadPromise) return loadPromise;
 			setStatus('불러오는 중…', 'is-save');
@@ -1712,11 +1725,19 @@
 			});
 			return out;
 		}
+		/* v1.2.9: 목록 화면(글 번호 0)에서는 글 번호 대신 게시판 번호(module_srl)를 함께 보낸다.
+		   글 화면에서는 예전처럼 srl 만 보낸다(서버가 그 글의 게시판 번호를 쓴다). */
+		function notesScope(extra) {
+			var o = { srl: Number(cfg.srl) || 0 };
+			if (listOnly) o.module_srl = Number(cfg.module_srl) || 0;
+			if (extra) { for (var k in extra) { if (Object.prototype.hasOwnProperty.call(extra, k)) o[k] = extra[k]; } }
+			return o;
+		}
 		function loadNotes() {
 			if (notesLoaded) return Promise.resolve();
 			if (notesLoadPromise) return notesLoadPromise;
 			setNotesStatus('불러오는 중…', 'is-save');
-			notesLoadPromise = request(cfg.api, { method: 'POST', json: { action: 'notes_get', srl: Number(cfg.srl) } })
+			notesLoadPromise = request(cfg.api, { method: 'POST', json: notesScope({ action: 'notes_get' }) })
 				.then(function (res) {
 					if (res.status === 401 || res.status === 403) throw new Error('권한이 없습니다');
 					return res.json().catch(function () { return null; }).then(function (j) {
@@ -1794,7 +1815,7 @@
 			notesSaving = true;
 			notesDirty = false;
 			setNotesStatus('저장 중…', 'is-save');
-			request(cfg.api, { method: 'POST', json: { action: 'notes_save', srl: Number(cfg.srl), next_no: notesNextNo, notes: notesPayload() } })
+			request(cfg.api, { method: 'POST', json: notesScope({ action: 'notes_save', next_no: notesNextNo, notes: notesPayload() }) })
 				.then(function (res) {
 					if (!res.ok) {
 						return res.json().catch(function () { return null; }).then(function (j) {
@@ -1807,7 +1828,7 @@
 					if (!json || !json.ok) throw new Error((json && json.message) || '저장하지 못했습니다');
 					notesSaving = false;
 					if (Array.isArray(json.notes)) applyServerNotes(json.notes);
-					if (Number(json.next_no) > notesNextNo) notesNextNo = Math.floor(Number(json.next_no));
+					if (Number(json.next_no) > 0) notesNextNo = Math.floor(Number(json.next_no));
 					setNotesStatus('저장됨', 'is-ok');
 					if (notesSaveAgain || notesDirty) { notesSaveAgain = false; notesSaveNow(); }
 					else resolveNotesWaiters(true);
@@ -2007,17 +2028,30 @@
 			});
 			return n;
 		}
+		function renumberNotes() {
+			var asc = notes.slice().sort(function (a, b) {
+				var na = a.no || 0, nb = b.no || 0;
+				if (na !== nb) return na - nb;
+				var aa = a.at || 0, ab = b.at || 0;
+				if (aa !== ab) return aa - ab;
+				return String(a.id).localeCompare(String(b.id));
+			});
+			for (var i = 0; i < asc.length; i++) {
+				asc[i].no = i + 1;
+			}
+			notesNextNo = asc.length + 1;
+			notesSort();
+		}
 		function removeNote(id) {
 			var idx = -1;
 			for (var i = 0; i < notes.length; i++) { if (notes[i].id === id) { idx = i; break; } }
 			if (idx < 0) return;
 			var n = notes[idx];
-			if (!noteIsBlank(n) && !window.confirm('노트 #' + n.no + '를 삭제할까요?\n지운 번호는 다시 쓰지 않습니다.')) return;
+			if (!noteIsBlank(n) && !window.confirm('노트 #' + n.no + '를 삭제할까요?\n남은 노트는 1번부터 다시 번호를 매깁니다.')) return;
 			notes.splice(idx, 1);
-			var c = notesListEl ? notesListEl.querySelector('.vrs-note-card[data-id="' + String(id).replace(/[^a-zA-Z0-9_-]/g, '') + '"]') : null;
-			if (c && c.parentNode) c.parentNode.removeChild(c);
+			renumberNotes();
+			renderNotes();
 			updateNotesCount();
-			/* 번호(next_no)는 그대로 둔다 — 지운 번호를 다시 쓰지 않는다 */
 			scheduleNotesSave(0);
 		}
 		function closeNotes() {
@@ -2053,7 +2087,11 @@
 		}
 		function initNotes() {
 			if (!notesBtn || !notesPanel) return;
-			notesBtn.addEventListener('click', function () { setNotesOpen(!notesOpen); });
+			notesBtn.addEventListener('click', function () {
+				/* v1.2.9 목록 화면: [노트] 가 패널의 유일한 내용 — 다시 누르면 패널을 닫는다 */
+				if (listOnly) { setOpen(!open, false); return; }
+				setNotesOpen(!notesOpen);
+			});
 			if (notesAddBtn) notesAddBtn.addEventListener('click', function () {
 				if (!notesOpen) setNotesOpen(true);
 				addNote();
@@ -2093,6 +2131,7 @@
 			btn.classList.toggle('on', open);
 			if (open) {
 				updateTop();
+				if (listOnly) setNotesOpen(true);   /* v1.2.9 목록 화면: 열면 바로 게시판 공통 노트 */
 				if (!loaded) load().then(function () { if (open) window.requestAnimationFrame(function () { growAll(); if (listEl) listEl.scrollTop = 0; }); });
 				else window.requestAnimationFrame(function () { growAll(); if (listEl) listEl.scrollTop = 0; });
 			} else {
@@ -2102,7 +2141,7 @@
 				flushNotesSave();
 				flushSave();
 			}
-			if (remember) {
+			if (remember && !listOnly) {
 				try { window.localStorage.setItem(KEY_OPEN, open ? '1' : '0'); } catch (e) {}
 			}
 			shiftAs();
@@ -2232,6 +2271,13 @@
 			return { text: base.text, rect: base.rect, first: base.first, last: base.last, loc: loc, lineLabel: lineLabel };
 		}
 
+		/* v1.2.5: 모바일(터치·좁은 화면) 판별 — 안드로이드·iOS 기본 선택 메뉴(복사|모두 선택|웹 검색)는
+		   선택한 글자 '위'에 뜨므로, 우리 [메모판에 담기] 버튼은 터치에서는 아래쪽에 둔다. */
+		function isTouchUI() {
+			try { if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true; } catch (e) {}
+			return (window.innerWidth || 0) <= 768;
+		}
+
 		function showSel(info) {
 			if (!selWrap) return;
 			selWrap.hidden = false;
@@ -2239,21 +2285,36 @@
 			var bh = selWrap.offsetHeight || 42;
 			var vw = window.innerWidth || 360, vh = window.innerHeight || 640;
 			/* v0.3.2: 여러 줄 선택이면 선택 영역 전체(first..last) 밖에 버튼을 둔다(글자 위에 겹치지 않게).
-			   위에 자리가 없으면 아래로 뒤집고, 상단 바(.vrs-hd) 아래·화면 경계 안으로 보정한다. */
+			   위에 자리가 없으면 아래로 뒤집고, 상단 바(.vrs-hd) 아래·화면 경계 안으로 보정한다.
+			   v1.2.5: 터치·좁은 화면에서는 OS 기본 선택 메뉴와 겹치지 않게 선택 영역 '아래'(손잡이 높이만큼 띄운
+			   rect.bottom + 46px)에 둔다. 아래에 안전한 자리가 없으면 상단 바 바로 아래에 고정한다. */
 			var tr = info.first || info.rect, br = info.last || info.rect;
 			var hdEl = hd || el('vrs-hd');
 			var hr = hdEl ? hdEl.getBoundingClientRect() : null;
 			var safeTop = (hr && hr.bottom > 0 && hr.bottom < vh * 0.5) ? Math.round(hr.bottom) + 10 : 10;
 			var safeBottom = 8, GAP = 12;
-			var aboveTop = tr.top - GAP - bh;      /* 위에 둘 때 버튼 윗변 */
-			var belowTop = br.bottom + GAP;        /* 아래에 둘 때 버튼 윗변 */
-			var below = aboveTop < safeTop;
-			if (below && (belowTop + bh) > (vh - safeBottom)) {
-				/* 아래에도 자리가 없으면 위·아래 중 자리가 더 많은 쪽 */
-				below = (tr.top - safeTop) >= (vh - br.bottom);
+			var below, top;
+			if (isTouchUI()) {
+				var HANDLE_GAP = 46;      /* 선택 손잡이(물방울) 아래로 넉넉히 띄운다 */
+				var BOTTOM_RESERVE = Math.max(96, Math.round(vh * 0.16));   /* 바닥 사전·번역 시트가 뜰 자리 */
+				below = true;
+				top = br.bottom + HANDLE_GAP;
+				if ((top + bh) > (vh - BOTTOM_RESERVE)) {
+					/* 아래에 안전한 자리가 없으면 상단 바 바로 아래로 */
+					below = false;
+					top = safeTop;
+				}
+			} else {
+				var aboveTop = tr.top - GAP - bh;      /* 위에 둘 때 버튼 윗변 */
+				var belowTop = br.bottom + GAP;        /* 아래에 둘 때 버튼 윗변 */
+				below = aboveTop < safeTop;
+				if (below && (belowTop + bh) > (vh - safeBottom)) {
+					/* 아래에도 자리가 없으면 위·아래 중 자리가 더 많은 쪽 */
+					below = (tr.top - safeTop) >= (vh - br.bottom);
+				}
+				top = below ? belowTop : aboveTop;
+				top = Math.max(safeTop, Math.min(vh - bh - safeBottom, top));
 			}
-			var top = below ? belowTop : aboveTop;
-			top = Math.max(safeTop, Math.min(vh - bh - safeBottom, top));
 			var anchor = below ? br : tr;
 			var cx = anchor.left + anchor.width / 2;
 			var left = Math.round(cx - bw / 2);
@@ -2410,7 +2471,7 @@
 						credentials: 'same-origin',
 						keepalive: true,
 						headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token },
-						body: JSON.stringify({ action: 'notes_save', srl: Number(cfg.srl), next_no: notesNextNo, notes: notesPayload() })
+						body: JSON.stringify(notesScope({ action: 'notes_save', next_no: notesNextNo, notes: notesPayload() }))
 					});
 					notesDirty = false;
 				}
@@ -2421,19 +2482,28 @@
 		});
 
 		/* ------------------------------------------------------------ 시작 */
-		bindSelectionEvents();
-		initBackups();
-		initNotes();
-		buildApplyFooter();
-		initLineNums();
-		updateTop();
-		setCount();
-		var saved = null;
-		try { saved = window.localStorage.getItem(KEY_OPEN); } catch (e) {}
-		if (saved === '1') setOpen(true, false);
-		else setOpen(false, false);
-		/* 패널이 닫혀 있어도 개수·불러오기는 미리 해 둔다 (열 때 바로 보이게) */
-		if (!loaded) load();
+		if (listOnly) {
+			/* v1.2.9 목록 화면: 이 글의 메모·본문 선택·줄 번호·반영 푸터는 없다. 게시판 공통 노트만 쓰고,
+			   패널 열림 상태(localStorage vrs:memo_open:<mid>)는 읽지도 쓰지도 않는다(글 화면의 상태를 건드리지 않게) */
+			loaded = true;
+			initNotes();
+			updateTop();
+			setOpen(false, false);
+		} else {
+			bindSelectionEvents();
+			initBackups();
+			initNotes();
+			buildApplyFooter();
+			initLineNums();
+			updateTop();
+			setCount();
+			var saved = null;
+			try { saved = window.localStorage.getItem(KEY_OPEN); } catch (e) {}
+			if (saved === '1') setOpen(true, false);
+			else setOpen(false, false);
+			/* 패널이 닫혀 있어도 개수·불러오기는 미리 해 둔다 (열 때 바로 보이게) */
+			if (!loaded) load();
+		}
 		/* 자동 스크롤 퀵메뉴는 이 스크립트보다 늦게 붙을 수 있어 한 번 더 확인한다 */
 		window.setTimeout(shiftAs, 900);
 	}

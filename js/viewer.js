@@ -4,7 +4,7 @@
  *  · 이어 읽기: 문단 단위 위치를 회원별로 기억한다(브라우저 + 서버).
  *  · 읽기 방식: 스크롤 / 책 넘김(다단 조판) 두 가지. 책 넘김의 마우스 휠 넘김은
  *    게시판 스킨 설정(book_wheel)이 기본값이고, 뷰어의 '휠 넘김' 버튼으로 켜고 끄면
- *    그 선택이 우선한다(localStorage vrs:wheel). 끄면 브라우저 스크롤 그대로.
+ *    그 선택이 우선한다(localStorage vrs:wheel:<mid>, v1.2.10 게시판별). 끄면 브라우저 스크롤 그대로.
  *  · 테마: 라이믹스 코어의 다크모드(body.color_scheme_dark, 쿠키 rx_color_scheme)를
  *    따라가고, Oday_horizon 레이아웃의 :root[color-theme] 속성도 함께 맞춘다.
  *  · 아이콘: CSS 배경이미지 없이 인라인 SVG(currentColor)만 쓴다.
@@ -35,7 +35,8 @@
 		readDefault: d.readDefault === 'scroll' ? 'scroll' : 'book',
 		bookSpread: d.bookSpread === '1' ? 1 : 2,
 		bookWheel: d.bookWheel === 'Y',
-		listStyle: d.listStyle === 'line' ? 'line' : 'card',
+		listStyle: (d.listStyle === 'line' || d.listStyle === 'qr') ? d.listStyle : 'card',
+		listProgress: d.listProgress === 'N' ? 'N' : (d.listProgress === 'D' ? 'D' : 'Y'),
 		font: parseInt(d.font, 10) || 0,
 		pwa: d.pwa || '',
 		sw: d.sw || ''
@@ -72,6 +73,19 @@
 		if (!store) return;
 		try { store.removeItem(key); } catch (e) {}
 	}
+
+	/* 게시판별 저장 꼬리표 (v1.2.10)
+	   mid → srl<module_srl> → default (sortBid·boardKeyId 와 같은 규칙: 영문·숫자·_·- 만 남긴다).
+	   목록 모양·읽기 방식·글자 크기·메뉴바 팝업·관리자 글 묶음·전체 화면 등 게시판마다 따로 기억해야 하는 값에
+	   bkey('vrs:list_style') 처럼 이름을 붙여 쓴다. 게시판별 키가 없으면 스킨 설정(data-*) 기본값을 따르고
+	   예전 공통 키(꼬리표 없는 옛 이름)는 읽지 않는다 — 남은 공통 값이 게시판 기본값을 덮지 않게 하기 위함이다. */
+	function boardBid() {
+		var m = String(cfg.mid || '').replace(/[^A-Za-z0-9_-]/g, '');
+		if (m) return m;
+		var s = String(cfg.moduleSrl || '').replace(/[^0-9]/g, '');
+		return (s && s !== '0') ? ('srl' + s) : 'default';
+	}
+	function bkey(name) { return name + ':' + boardBid(); }
 
 	function readCookie(name) {
 		var m = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/([.*+?^${}()|[\]\\])/g, '\\$1') + '=([^;]*)'));
@@ -407,7 +421,7 @@
 		var titleEl = document.getElementById('vrs-recent-doc');
 		var whenEl = document.getElementById('vrs-recent-when');
 		var goEl = document.getElementById('vrs-recent-go');
-		var OFF_KEY = 'vrs:recent_off';
+		var OFF_KEY = bkey('vrs:recent_off');	/* v1.2.10: 게시판별 세션 — 한 게시판에서 닫아도 다른 게시판 팝업은 그대로 뜬다 */
 		var isOpen = false;
 		var shownOnce = false;
 		var showTimer = null;
@@ -562,11 +576,26 @@
 
 	/* ------------------------------------------------------------------
 	   목록의 읽은 위치 표시
+	     v1.2.2: 스킨 설정 list_progress 가 D(점)이면 진행바 대신 제목 앞 점([data-pgd])만 칠한다.
+	     점은 50% 이상 강조색(is-high), 2% 이상 50% 미만 회색(is-low), 그 외(안 읽음) 투명(클래스 없음).
 	   ------------------------------------------------------------------ */
+	function paintProgressDot(el, map) {
+		var item = map[el.getAttribute('data-pgd')];
+		var ratio = 0;
+		if (item) {
+			ratio = typeof item.r === 'number' ? item.r : (item.t ? item.p / item.t : 0);
+			ratio = Math.max(0, Math.min(1, ratio));
+		}
+		el.classList.remove('is-high', 'is-low');
+		if (ratio >= 0.5) el.classList.add('is-high');
+		else if (ratio >= 0.02) el.classList.add('is-low');
+	}
+
 	function initListProgress() {
 		if (!cfg.resume) return;
 		var nodes = $$('[data-pg]');
-		if (!nodes.length) return;
+		var dots = $$('[data-pgd]');
+		if (!nodes.length && !dots.length) return;
 		Pos.board(Pos.allLocal()).then(function (map) {
 			nodes.forEach(function (el) {
 				var srl = el.getAttribute('data-pg');
@@ -581,24 +610,29 @@
 				if (tx) tx.textContent = Math.round(ratio * 100) + '%';
 				el.hidden = false;
 			});
+			dots.forEach(function (el) { paintProgressDot(el, map); });
 		});
 	}
 
 	/* ------------------------------------------------------------------
-	   목록 모양 (카드형 / 줄 목록) — 목록 화면 위 토글로 바로 바꾸고 기억한다
+	   목록 모양 (카드형 / 노트형 / 줄 목록) — 목록 화면 위 토글로 바로 바꾸고 기억한다
+	     v1.2.10: 게시판별 localStorage vrs:list_style:<mid> (mid 없으면 srl<module_srl>, 없으면 default).
+	     이 게시판에서 고른 값이 없으면 스킨 설정(data-list-style)을 따른다. 예전 공통 키 vrs:list_style 은
+	     읽지 않는다 — 남아 있는 공통 값이 게시판 기본값(/memo=노트형 등)을 덮지 않게 하기 위함이다.
 	   ------------------------------------------------------------------ */
 	function initListStyle() {
 		var tog = document.getElementById('vrs-listtog');
 		var list = document.getElementById('vrs-docs');
 		if (!tog && !list) return;
-		var stored = lsGet('vrs:list_style');
-		var style = (stored === 'card' || stored === 'line') ? stored : cfg.listStyle;
+		var stored = lsGet(bkey('vrs:list_style'));
+		var style = (stored === 'card' || stored === 'line' || stored === 'qr') ? stored : cfg.listStyle;
 		apply(style, false);
 
 		function apply(next, remember) {
-			style = next === 'line' ? 'line' : 'card';
+			style = (next === 'line' || next === 'qr') ? next : 'card';
 			var root = document.documentElement;
 			root.classList.toggle('vrs-ls-line', style === 'line');
+			root.classList.toggle('vrs-ls-qr', style === 'qr');
 			root.classList.toggle('vrs-ls-card', style === 'card');
 			if (list) list.setAttribute('data-list-style', style);
 			if (tog) {
@@ -607,7 +641,7 @@
 					b.setAttribute('aria-pressed', on ? 'true' : 'false');
 				});
 			}
-			if (remember) lsSet('vrs:list_style', style);
+			if (remember) lsSet(bkey('vrs:list_style'), style);
 		}
 
 		if (tog) {
@@ -620,18 +654,74 @@
 	}
 
 	/* ------------------------------------------------------------------
-	   관리자 전용 글 묶음 접힘/펼침 기억 (v1.2.0)
-	     목록에서 <details> 를 접거나 펴면 그 선택을 localStorage vrs:admin_open 에 기억해
-	     다음에 목록을 열어도(다른 글을 보고 돌아와도) 그대로 유지한다. 저장한 값이 없으면
+	   목록 정렬 기억 (v1.2.7) — 최신순(list_order asc) / 오래된순(list_order desc) / 최근 수정순(last_update desc)
+	     정렬 버튼(#vrs-sort-btn)을 누르면 메뉴(#vrs-sort-menu)가 펼쳐지고, 고른 정렬을
+	     게시판별 localStorage vrs:sort:<mid> 에 'sort_index:order_type' 으로 저장한다.
+	     다음에 정렬 파라미터 없이 그 게시판 목록을 열면 list.html 이 머리에 넣는 스크립트가 이 값으로 붙여 이동한다.
+	   ------------------------------------------------------------------ */
+	function sortBid() {
+		var bid = String(cfg.mid || '').replace(/[^A-Za-z0-9_-]/g, '');
+		if (!bid) bid = (cfg.moduleSrl && cfg.moduleSrl !== '0') ? ('srl' + cfg.moduleSrl) : 'default';
+		return bid;
+	}
+
+	function initListSort() {
+		var box = document.getElementById('vrs-sort');
+		var btn = document.getElementById('vrs-sort-btn');
+		var menu = document.getElementById('vrs-sort-menu');
+		if (!box || !btn || !menu) return;
+
+		function setOpen(open) {
+			menu.hidden = !open;
+			btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+		}
+
+		btn.addEventListener('click', function (e) {
+			if (e && e.stopPropagation) e.stopPropagation();
+			setOpen(!!menu.hidden);
+		});
+
+		document.addEventListener('click', function (e) {
+			if (menu.hidden) return;
+			var t = e.target;
+			if (t && box.contains(t)) return;
+			setOpen(false);
+		});
+
+		document.addEventListener('keydown', function (e) {
+			if (menu.hidden) return;
+			var k = e.key || '';
+			if (k === 'Escape' || k === 'Esc') {
+				setOpen(false);
+				try { btn.focus(); } catch (err) {}
+			}
+		});
+
+		$$('.vrs-sort-opt', menu).forEach(function (a) {
+			a.addEventListener('click', function () {
+				var idx = a.getAttribute('data-sort-index') || '';
+				var ord = a.getAttribute('data-sort-order') || '';
+				if ((idx === 'list_order' || idx === 'last_update') && (ord === 'asc' || ord === 'desc')) {
+					lsSet('vrs:sort:' + sortBid(), idx + ':' + ord);
+				}
+				setOpen(false);
+			});
+		});
+	}
+
+	/* ------------------------------------------------------------------
+	   관리자 전용 글 묶음 접힘/펼침 기억 (v1.2.0 · v1.2.10 게시판별)
+	     목록에서 <details> 를 접거나 펴면 그 선택을 localStorage vrs:admin_open:<mid> 에 기억해
+	     다음에 그 게시판 목록을 열어도(다른 글을 보고 돌아와도) 그대로 유지한다. 저장한 값이 없으면
 	     스킨 설정 admin_panel_open 의 기본 상태를 그대로 쓴다.
 	   ------------------------------------------------------------------ */
 	function initAdminPanel() {
 		var box = document.getElementById('vrs-admin');
 		if (!box) return;
-		var stored = lsGet('vrs:admin_open');
+		var stored = lsGet(bkey('vrs:admin_open'));
 		if (stored === '1') box.open = true;
 		else if (stored === '0') box.open = false;
-		box.addEventListener('toggle', function () { lsSet('vrs:admin_open', box.open ? '1' : '0'); });
+		box.addEventListener('toggle', function () { lsSet(bkey('vrs:admin_open'), box.open ? '1' : '0'); });
 	}
 
 	/* ------------------------------------------------------------------
@@ -894,8 +984,8 @@
 		var spread = 1;
 		var spreadBox = document.getElementById('vrs-spread');
 		var wheelBtn = document.getElementById('vrs-wheel');
-		/* 방문자가 뷰어에서 고른 값(vrs:wheel)이 있으면 그것, 없으면 게시판 스킨 설정(book_wheel) */
-		var storedWheel = lsGet('vrs:wheel');
+		/* 방문자가 뷰어에서 고른 값(vrs:wheel:<mid>, v1.2.10 게시판별)이 있으면 그것, 없으면 게시판 스킨 설정(book_wheel) */
+		var storedWheel = lsGet(bkey('vrs:wheel'));
 		var wheelOn = (storedWheel === '1' || storedWheel === '0') ? (storedWheel === '1') : cfg.bookWheel;
 
 		/* --- 문단 수집 --- */
@@ -943,9 +1033,9 @@
 		   붙기 전 흐름 안 메뉴바의 아래 끝(mbarFlowBottom)은 syncSnav·topSafe 가 기준으로 쓴다.
 		   우측 끝 토글(#vrs-mbar-x, v1.2.0)은 스크롤을 따라 내려온 팝업(.is-stuck)의 표시를 켜고 끈다.
 		   끄면 .is-mbar-off — 흐름 안 원래 자리의 메뉴바는 그대로 보이고 팝업만 감춘다. 선택은
-		   localStorage vrs:mbar_pop('off') 에 기억되어 다음 방문에도 유지되고, 토글을 다시 누르면 켜진다. */
+		   localStorage vrs:mbar_pop:<mid>('off', v1.2.10 게시판별) 에 기억되어 다음 방문에도 유지되고, 토글을 다시 누르면 켜진다. */
 		var MBAR_STICK_GAP = 8;
-		var MBAR_POP_KEY = 'vrs:mbar_pop';
+		var MBAR_POP_KEY = bkey('vrs:mbar_pop');
 		var mbarHeightCache = 0;
 		function mbarPopupOn() {
 			return lsGet(MBAR_POP_KEY) !== 'off';
@@ -1756,7 +1846,7 @@
 			on = !!on;
 			if (on === wheelOn) return;
 			wheelOn = on;
-			lsSet('vrs:wheel', wheelOn ? '1' : '0');
+			lsSet(bkey('vrs:wheel'), wheelOn ? '1' : '0');
 			syncWheel();
 		}
 
@@ -1785,7 +1875,7 @@
 			if (v === spread) return;
 			var at = (mode === 'book' && book) ? book.currentPara() : current;
 			spread = v;
-			lsSet('vrs:spread', String(spread));
+			lsSet(bkey('vrs:spread'), String(spread));
 			syncSpread();
 			if (mode === 'book' && book) book.layout(at);
 			paintProgress();
@@ -1822,21 +1912,21 @@
 				b.setAttribute('aria-pressed', on ? 'true' : 'false');
 				b.classList.toggle('on', on);
 			});
-			if (remember) lsSet('vrs:mode', mode);
+			if (remember) lsSet(bkey('vrs:mode'), mode);
 			paintProgress();
 		}
 
 		/* --- 글자 크기 --- */
 		function initFont() {
 			var base = cfg.font || (isNarrow() ? 18 : 17);
-			var stored = parseInt(lsGet('vrs:font'), 10);
+			var stored = parseInt(lsGet(bkey('vrs:font')), 10);
 			var size = (stored >= 13 && stored <= 30) ? stored : base;
 			var label = document.getElementById('vrs-font-lv');
 			function apply(n, remember) {
 				size = Math.max(13, Math.min(30, n));
 				app.style.setProperty('--vrs-font', size + 'px');
 				if (label) label.textContent = size;
-				if (remember) lsSet('vrs:font', String(size));
+				if (remember) lsSet(bkey('vrs:font'), String(size));
 				if (mode === 'book' && book) book.layout(current);
 			}
 			var minus = document.getElementById('vrs-font-minus');
@@ -1885,7 +1975,8 @@
 			/* 서랍 글 목록에도 읽은 위치를 표시한다 */
 			function paintDrawerProgress() {
 				var nodes = $$('[data-pg]', drawer);
-				if (!nodes.length) return;
+				var dots = $$('[data-pgd]', drawer);
+				if (!nodes.length && !dots.length) return;
 				Pos.board(Pos.allLocal()).then(function (map) {
 					nodes.forEach(function (el) {
 						var item = map[el.getAttribute('data-pg')];
@@ -1896,6 +1987,7 @@
 						if (bar) bar.style.setProperty('--pg', Math.round(ratio * 100) + '%');
 						el.hidden = false;
 					});
+					dots.forEach(function (el) { paintProgressDot(el, map); });
 				});
 			}
 			paintDrawerProgress();
@@ -1926,14 +2018,23 @@
 				link.setAttribute('href', a ? a.getAttribute('href') : '#');
 				var t = document.createElement('span');
 				t.className = 'vrs-drawer-t';
-				t.textContent = drawerTitle(li);
+				if (cfg.listProgress === 'D') {
+					var dot = document.createElement('span');
+					dot.className = 'vrs-pgd vrs-pgd-sm';
+					dot.setAttribute('data-pgd', srl);
+					dot.setAttribute('aria-hidden', 'true');
+					t.appendChild(dot);
+				}
+				t.appendChild(document.createTextNode(drawerTitle(li)));
 				link.appendChild(t);
-				var pg = document.createElement('span');
-				pg.className = 'vrs-pg vrs-pg-sm';
-				pg.setAttribute('data-pg', srl);
-				pg.hidden = true;
-				pg.appendChild(document.createElement('i'));
-				link.appendChild(pg);
+				if (cfg.listProgress === 'Y') {
+					var pg = document.createElement('span');
+					pg.className = 'vrs-pg vrs-pg-sm';
+					pg.setAttribute('data-pg', srl);
+					pg.hidden = true;
+					pg.appendChild(document.createElement('i'));
+					link.appendChild(pg);
+				}
 				item.appendChild(link);
 				return item;
 			}
@@ -2007,8 +2108,8 @@
 				window.setTimeout(function () { restoreMemoFocus(memoFocus); }, 280);
 			}
 
-			/* 한 화면에 보일 쪽 수: 방문자가 고른 값이 있으면 그것, 없으면 게시판 설정 */
-			var storedSpread = parseInt(lsGet('vrs:spread'), 10);
+			/* 한 화면에 보일 쪽 수: 방문자가 고른 값(vrs:spread:<mid>, v1.2.10 게시판별)이 있으면 그것, 없으면 게시판 설정 */
+			var storedSpread = parseInt(lsGet(bkey('vrs:spread')), 10);
 			spread = (storedSpread === 1 || storedSpread === 2) ? storedSpread : cfg.bookSpread;
 			if (spreadBox) {
 				spreadBox.addEventListener('click', function (e) {
@@ -2024,7 +2125,8 @@
 			/* 글 상단 메뉴바: 팝업이 꺼져 있으면 시작부터 따라오는 팝업만 감추고(.is-mbar-off), 흐름 속 높이를 잰다 */
 			mbarSpaceHeight();
 			applyMbarVisibility();
-			var defaultMode = lsGet('vrs:mode') || cfg.readDefault;
+			/* v1.2.10: 읽기 방식·펼침·글자 크기·휠 넘김은 게시판별 키(vrs:mode:<mid> 등) — 없으면 스킨 설정(read_default 등) */
+			var defaultMode = lsGet(bkey('vrs:mode')) || cfg.readDefault;
 			setMode(defaultMode, false);
 			/* 글 상단 메뉴바 붙박이 기준(--vrs-hd-h·.is-stuck)을 바로 잡고, 글꼴·이미지 로딩이나
 			   상단 바 크기 변화 때도 다시 잡는다 */
@@ -2628,8 +2730,11 @@
 	}
 
 	/* ------------------------------------------------------------------
-	   본문 색 — 배경·글자색 (localStorage vrs:colors)
-	     vrs:colors = { bg: '#rrggbb', ink: '#rrggbb' }  (없는 키 = 테마 색)
+	   본문 색 — 배경·글자색 (v1.2.5: 게시판별 localStorage vrs:colors:<mid>)
+	     vrs:colors:<mid> = { bg: '#rrggbb', ink: '#rrggbb' }  (없는 키 = 테마 색)
+	     mid 가 비어 있으면 vrs:colors:srl<module_srl> 을 쓴다.
+	     게시판별 키가 없을 때만 예전 공통 키 vrs:colors 를 fallback 으로 읽는다(저장은 게시판별 키에만).
+	     기본값으로 되돌리면 {} 를 게시판별 키에 남겨 fallback 이 다시 살아나지 않게 한다.
 	   html.vrs-cc 클래스와 documentElement 의 --vrs-cc-* 변수만 바꾸고
 	   레이아웃(#vrs-app 바깥)은 건드리지 않는다. 기본값으로 되돌리면
 	   클래스가 빠져 라이트/다크 테마 색을 그대로 따른다.
@@ -2640,7 +2745,14 @@
 		if (!panel) return;
 
 		var root = document.documentElement;
-		var KEY = 'vrs:colors';
+		var boardKeyId = (function () {
+			var m = String(cfg.mid || '').replace(/[^A-Za-z0-9_-]/g, '');
+			if (m) return m;
+			var s = String(cfg.moduleSrl || '').replace(/[^0-9]/g, '');
+			return s ? 'srl' + s : 'default';
+		})();
+		var KEY = 'vrs:colors:' + boardKeyId;
+		var LEGACY_KEY = 'vrs:colors';
 		var HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 		var state = { bg: '', ink: '' };
 		var bgHex = document.getElementById('vrs-color-bg-hex');
@@ -2666,6 +2778,7 @@
 
 		function load() {
 			var raw = lsGet(KEY);
+			if (raw === null) raw = lsGet(LEGACY_KEY);	/* 게시판별 키가 없을 때만 예전 공통 값 1회 fallback */
 			if (!raw) return;
 			try {
 				var o = JSON.parse(raw);
@@ -2674,7 +2787,7 @@
 		}
 
 		function save() {
-			if (!state.bg && !state.ink) { lsRemove(KEY); return; }
+			/* 저장은 항상 게시판별 키에만. 기본값으로 되돌린 경우({})도 남겨 예전 공통 값 fallback 이 되살아나지 않게 한다 */
 			var o = {};
 			if (state.bg) o.bg = state.bg;
 			if (state.ink) o.ink = state.ink;
@@ -3068,6 +3181,7 @@
 		initTopBarOffset();
 		initPwa();
 		initListStyle();
+		initListSort();
 		initAdminPanel();
 		initCardSummary();
 		initListProgress();
