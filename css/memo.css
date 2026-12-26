@@ -387,6 +387,15 @@ html.vrs-cc #vrs-app .vrs-memo-selb { color: var(--vrs-accent-ink); }
 .vrs .vrs-btn.vrs-memo-noteb[aria-expanded='true'] {
 	color: var(--vrs-accent); border-color: var(--vrs-accent); background: var(--vrs-accent-soft);
 }
+/* v1.2.9: 목록 화면 메모판 — 이 게시판 공통 노트만 보여 준다(글 메모 도구·목록·반영 푸터·개수는 숨김) */
+.vrs-memo.is-listonly .vrs-memo-add,
+.vrs-memo.is-listonly .vrs-memo-bkb,
+.vrs-memo.is-listonly .vrs-memo-bk,
+.vrs-memo.is-listonly .vrs-memo-cnt,
+.vrs-memo.is-listonly .vrs-memo-list,
+.vrs-memo.is-listonly .vrs-memo-empty,
+.vrs-memo.is-listonly .vrs-memo-ft,
+.vrs-memo.is-listonly .vrs-memo-ap { display: none !important; }
 .vrs-memo.is-notes .vrs-memo-cnt { display: none; }
 .vrs-memo-list[hidden], .vrs-memo-ft[hidden] { display: none !important; }
 .vrs-memo-notes { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }

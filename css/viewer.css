@@ -253,6 +253,8 @@ html.vrs-fullpage #autoscroll-quickmenu { display: none !important; }
 /* 좁은 휴대폰에서는 상단 바에 자리를 내주려고 게시판 이름 글자를 접고 아이콘만 남긴다 */
 @media (max-width: 480px) {
 	.vrs-brand-tx { display: none; }
+	.vrs-bc { gap: 4px; }
+	.vrs-bc-home-tx { display: none; }	/* 좁은 화면 빵조각은 아이콘만: ⌂ › 📖 › 분류 */
 }
 html.vrs-fullpage .vrs-viewer { max-width: min(100%, calc(var(--vrs-read-width) + 4rem)); }
 html.vrs-fullpage .vrs.is-book.is-spread-2 .vrs-viewer { max-width: min(100%, calc(var(--vrs-read-width) * 2 + 8rem)); }
@@ -364,18 +366,25 @@ html.vrs-cc #vrs-app .vrs-btn.vrs-fullbtn.on {
 	display: flex; align-items: center; gap: 12px;
 	max-width: 78rem; margin: 0 auto; padding: 10px 16px;
 }
-.vrs-brand { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; min-width: 0; font-weight: 700; letter-spacing: -.01em; }
+/* v1.2.11 빵조각(게시판 위치): 상단 바 왼쪽 '홈 › 게시판 › 분류' — 좁은 화면에서도 버튼과 겹치지 않게 줄어들며 말줄임 */
+.vrs-bc { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; white-space: nowrap; }
+.vrs-bc-home { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; color: var(--vrs-ink-2); font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
+.vrs-bc-home .vrs-i { color: var(--vrs-ink-3); }
+.vrs-bc-home-tx { line-height: 1; }
+.vrs-bc-sep { flex: 0 0 auto; color: var(--vrs-ink-3); opacity: .65; font-size: 12px; line-height: 1; }
+.vrs-bc-cat { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--vrs-ink-2); font-size: 13px; font-weight: 600; letter-spacing: -.01em; }
+.vrs-brand { display: inline-flex; align-items: center; gap: 8px; flex: 0 1 auto; min-width: 0; font-weight: 700; letter-spacing: -.01em; }
 .vrs-brand .vrs-i { color: var(--vrs-accent); }
-.vrs-brand-tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34vw; }
+.vrs-brand-tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 34vw; }
 /* 게시판 이름 오른쪽에 지금 읽는 글 제목 한 줄 — 길면 말줄임, 전체 제목은 title 로 */
 .vrs-hd-doc {
-	display: flex; align-items: center; gap: 10px;
+	display: flex; align-items: center; gap: 8px;
 	flex: 0 1 auto; min-width: 0;
 	color: var(--vrs-ink-2);
 	font-size: 13.5px; font-weight: 600; letter-spacing: -.01em;
 	white-space: nowrap; overflow: hidden;
 }
-.vrs-hd-doc-sep { width: 1px; height: 14px; background: var(--vrs-line); flex: 0 0 auto; }
+.vrs-hd-doc-sep { flex: 0 0 auto; color: var(--vrs-ink-3); opacity: .65; font-size: 12px; line-height: 1; }
 .vrs-hd-doc-tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vrs-hd-set { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; margin-left: auto; }
 /* 상단 바 항목은 줄어들지 않는다 — flex-shrink 로 폭이 0 이 되면 브랜드 책 아이콘이 이웃한 스크롤 버튼 위로 넘쳐 두 아이콘이 겹쳐 보인다 */
@@ -398,6 +407,7 @@ html.vrs-cc #vrs-app .vrs-btn.vrs-fullbtn.on {
 	.vrs .vrs-btn { padding: 0 5px; }
 	.vrs .vrs-btn.vrs-btn-i { width: 28px; padding: 0; }
 	.vrs-brand { gap: 0; }
+	.vrs-bc { gap: 3px; }
 }
 .vrs-progress { height: 2px; background: transparent; }
 .vrs-progress > span { display: block; height: 100%; width: 0; background: var(--vrs-accent); transition: width .2s ease-out; }
@@ -423,6 +433,24 @@ html.vrs-cc #vrs-app .vrs-btn.vrs-fullbtn.on {
 .vrs-tab.has-cat { color: var(--vrs-cat); }
 .vrs-tab.has-cat:hover { color: var(--vrs-cat); filter: brightness(1.12); }
 .vrs-tab.has-cat.on { color: var(--vrs-cat); background: color-mix(in srgb, var(--vrs-cat) 14%, transparent); border-color: color-mix(in srgb, var(--vrs-cat) 40%, transparent); }
+/* v1.2.8: 모바일(<=720px) 분류 탭 — 여러 줄로 접지 않고 한 줄로 두고 옆으로 밀어 본다(가로 스와이프).
+   .vrs-main 좌우 여백(16px)을 음수 여백으로 상쇄해 탭 줄이 화면 끝까지 닿게 하고, 다음 탭이 오른쪽 가장자리에 살짝 비쳐 밀 수 있음을 보인다.
+   위아래 2px 패딩/음수 여백은 탭 포커스 테두리가 overflow 에 잘리지 않게 하려는 것(전체 높이는 그대로). */
+@media (max-width: 720px) {
+	.vrs-tabs {
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		overflow-y: hidden;
+		-webkit-overflow-scrolling: touch;
+		overscroll-behavior-x: contain;
+		scrollbar-width: none;
+		-ms-overflow-style: none;
+		margin: -2px -16px 16px;
+		padding: 2px 16px;
+	}
+	.vrs-tabs::-webkit-scrollbar { display: none; }
+	.vrs-tab { flex: 0 0 auto; white-space: nowrap; }
+}
 
 .vrs-cond { margin: 0 0 14px; color: var(--vrs-ink-2); font-size: .9rem; }
 
@@ -470,6 +498,11 @@ html.vrs-cc #vrs-app .vrs-btn.vrs-fullbtn.on {
 .vrs-card-m .vrs-card-u { color: var(--vrs-ink-2); font-weight: 600; }
 .vrs-card-m .vrs-card-gim { width: 14px; height: 14px; object-fit: contain; border-radius: 2px; }
 
+/* 노트형 전용 요소 (v1.2.6) — 기본 카드형·줄 목록에서는 감춰 둔다.
+   .vrs-card-chips: 제목 위 분류 칩 줄, .vrs-wz-top / .vrs-wz-meta: 노트 상자와 그 아래 날짜 줄 */
+.vrs-card-chips { display: none; }
+.vrs-wz-top, .vrs-wz-meta { display: none; }
+
 /* 줄 목록 */
 .vrs-lines { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--vrs-line-2); }
 .vrs-line { border-bottom: 1px solid var(--vrs-line-2); }
@@ -505,7 +538,117 @@ html.vrs-ls-line #vrs-docs .vrs-pg > em { display: none; }
 	.vrs .vrs-card-d { display: none; }
 }
 
-/* 목록 모양 전환 (카드형 / 줄 목록) — 글쓰기·설정 버튼은 우측 끝에 크게 */
+/* ==========================================================================
+   노트형 (v1.2.6) — 삼성 노트 스타일 메모 카드 (스킨 설정 view_list_style = qr, 클래스 html.vrs-ls-qr 유지)
+   카드형 마크업을 그대로 두고 html.vrs-ls-qr 클래스로 모양만 바꾼다.
+   열 수: 모바일 2열(<640) / 태블릿 3열(>=641) / 데스크톱 4열(>=1024), gap 14~16px.
+   카드 구조: 위 = 노트 상자(.vrs-wz-box, 오른쪽 위 모서리를 사선으로 자르고 둥근 모서리는 clip-path 로 함께 그린다.
+   공지 글이면 잘린 모서리 자리에 노란 별(.vrs-wz-star)), 상자 안 = 대표 이미지(.vrs-wz-th, 있을 때) + 본문 앞부분(.vrs-wz-tx, 줄바꿈 유지),
+   상자 아래 가운데 = 분류 칩(.vrs-card-chips) → 굵은 제목(.vrs-card-t) → 날짜(.vrs-wz-meta) → 얇은 진행바(.vrs-pg).
+   색은 모두 테마 변수(--vrs-*)라 다크모드·방문자 색 설정(vrs:colors:<mid>, --vrs-cc-*)을 그대로 따른다.
+   ========================================================================== */
+html.vrs-ls-qr #vrs-docs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; align-items: stretch; }
+@media (min-width: 641px) {
+	html.vrs-ls-qr #vrs-docs { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 14px; }
+}
+@media (min-width: 1024px) {
+	html.vrs-ls-qr #vrs-docs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px 16px; }
+}
+/* 카드 링크: 상자 배경·테두리 없이 위에서 아래로 노트 상자 → 제목 → 날짜 → 진행바 순(마크업 순서는 CSS order 로 맞춘다) */
+html.vrs-ls-qr #vrs-docs .vrs-card-a {
+	display: flex; flex-direction: column; align-items: stretch;
+	height: 100%; padding: 0;
+	background: none; border: 0; border-radius: 0; box-shadow: none;
+	transition: none;
+}
+html.vrs-ls-qr #vrs-docs .vrs-card-a:hover { border: 0; box-shadow: none; transform: none; }
+html.vrs-ls-qr #vrs-docs.vrs-mg .vrs-card-a { padding-right: 0; }
+/* 관리자 글 선택 체크박스는 노트 상자 왼쪽 위에 얹는다(오른쪽 위는 별 자리).
+   관리자 화면(.vrs-mg)에서는 상자 위쪽 안여백을 34px 로 늘려 체크박스가 본문 첫 줄을 가리지 않게 한다(썸네일은 그대로 위 끝까지 붙는다) */
+html.vrs-ls-qr #vrs-docs .vrs-card-chk { top: 2px; left: 2px; right: auto; width: 32px; height: 32px; border-radius: 8px; }
+html.vrs-ls-qr #vrs-docs .vrs-card-chk:hover { background: color-mix(in srgb, var(--vrs-ink) 10%, transparent); }
+html.vrs-ls-qr #vrs-docs.vrs-mg .vrs-wz-box { --wz-py: 34px; }
+
+/* 노트 상자 감싸개 — 별을 상자 모서리(잘린 자리)에 얹으려고 position 기준을 잡는다. 남는 세로 공간은 상자가 다 채워 한 줄 카드끼리 높이가 맞는다 */
+html.vrs-ls-qr #vrs-docs .vrs-wz-top { order: 1; position: relative; display: flex; flex: 1 1 auto; min-width: 0; }
+html.vrs-ls-qr #vrs-docs .vrs-wz-box {
+	--wz-px: 12px; --wz-py: 11px;
+	flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0;
+	min-height: 152px; padding: var(--wz-py) var(--wz-px) 12px;
+	background: var(--vrs-surface-2);
+	background: color-mix(in srgb, var(--vrs-ink) 6%, var(--vrs-surface-2));
+	border-radius: 16px;
+	/* 오른쪽 위 모서리를 22px 사선으로 자르고, 나머지 세 모서리는 16px 둥글게 (clip-path 는 border-radius 를 덮으므로 점으로 둥글림을 그린다) */
+	clip-path: polygon(0 16px, 4.7px 4.7px, 16px 0, calc(100% - 22px) 0, 100% 22px, 100% calc(100% - 16px), calc(100% - 4.7px) calc(100% - 4.7px), calc(100% - 16px) 100%, 16px 100%, 4.7px calc(100% - 4.7px), 0 calc(100% - 16px));
+	transition: background-color .15s;
+}
+html.vrs-ls-qr #vrs-docs .vrs-card-a:hover .vrs-wz-box { background: color-mix(in srgb, var(--vrs-ink) 10%, var(--vrs-surface-2)); }
+html.vrs-ls-qr #vrs-docs .vrs-card-a:hover .vrs-card-t { color: var(--vrs-accent); }
+
+/* 우상단 별(공지 글) — 잘린 모서리 바깥(빈 자리)에 놓인다 */
+html.vrs-ls-qr #vrs-docs .vrs-wz-star {
+	position: absolute; top: 1px; right: 1px; z-index: 1;
+	display: inline-flex; width: 17px; height: 17px;
+	color: #f5b800; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .35));
+	pointer-events: none;
+}
+html.vrs-ls-qr #vrs-docs .vrs-wz-star svg { display: block; width: 100%; height: 100%; fill: currentColor; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; }
+
+/* 상자 안 대표 이미지 — 상자 위쪽에 꽉 차게(음수 마진으로 상자 안쪽 여백을 거슬러 올라간다). 모서리는 상자의 clip-path 가 자른다 */
+html.vrs-ls-qr #vrs-docs .vrs-wz-th { flex: 0 0 auto; margin: calc(-1 * var(--wz-py)) calc(-1 * var(--wz-px)) 9px; overflow: hidden; background: var(--vrs-line-2); }
+html.vrs-ls-qr #vrs-docs .vrs-wz-th img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
+
+/* 상자 안 본문 앞부분 — 줄바꿈은 list.html 이 <br> 로 넣고, 7~8줄에서 자른다 */
+html.vrs-ls-qr #vrs-docs .vrs-wz-tx {
+	margin: 0; flex: 0 0 auto; min-width: 0;
+	color: var(--vrs-ink); font-size: 12.5px; line-height: 1.6; letter-spacing: -.005em;
+	overflow-wrap: anywhere;
+	display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 7; overflow: hidden;
+}
+html.vrs-ls-qr #vrs-docs .vrs-wz-hasth .vrs-wz-tx { -webkit-line-clamp: 3; font-size: 12px; color: var(--vrs-ink-2); }
+
+/* 상자 아래 가운데: 분류 칩(설정 list_cate=Y 때만 그려진다) → 제목 → 날짜 → 진행바 */
+html.vrs-ls-qr #vrs-docs .vrs-card-chips { order: 2; display: flex; justify-content: center; flex-wrap: wrap; align-items: center; gap: 4px; margin: 9px 0 0; }
+html.vrs-ls-qr #vrs-docs .vrs-card-chip-cate {
+	display: inline-flex; align-items: center; max-width: 100%;
+	padding: 1px 8px; border-radius: 999px;
+	font-size: 10.5px; font-weight: 700; line-height: 1.5; white-space: nowrap;
+	color: var(--vrs-ink-2); background: var(--vrs-surface-2);
+}
+html.vrs-ls-qr #vrs-docs .vrs-card-chip-cate.vrs-has-cat { color: var(--vrs-cat); background: color-mix(in srgb, var(--vrs-cat) 13%, transparent); }
+html.vrs-ls-qr #vrs-docs .vrs-card-t {
+	order: 3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+	margin: 8px 2px 0; text-align: center;
+	font-size: 14px; line-height: 1.42; font-weight: 700; letter-spacing: -.01em;
+	transition: color .15s;
+}
+html.vrs-ls-qr #vrs-docs .vrs-card-t > .vrs-card-cate { display: none; }	/* 분류는 위 칩 줄로 옮겨 보여 준다 */
+html.vrs-ls-qr #vrs-docs .vrs-card-t > .vrs-card-no { margin: 0 .32em 0 0; padding: 0 .38em; border-radius: 5px; background: var(--vrs-accent-soft); color: var(--vrs-accent); font-size: .78em; vertical-align: .1em; }
+html.vrs-ls-qr #vrs-docs .vrs-wz-meta {
+	order: 4; display: flex; align-items: center; justify-content: center; gap: 5px;
+	margin: 5px 0 0; color: var(--vrs-ink-3); font-size: 11.5px; line-height: 1.3; font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+html.vrs-ls-qr #vrs-docs .vrs-wz-meta .vrs-pgd-wz { display: inline-block; margin: 0; }
+html.vrs-ls-qr #vrs-docs .vrs-card-sum,
+html.vrs-ls-qr #vrs-docs .vrs-card-m { display: none; }	/* 카드형의 요약·정보 줄은 노트형에서 쓰지 않는다 */
+html.vrs-ls-qr #vrs-docs .vrs-pg { order: 5; width: 62%; margin: 7px auto 0; gap: 0; }
+html.vrs-ls-qr #vrs-docs .vrs-pg[hidden] { display: flex; visibility: hidden; }	/* 진행바가 없는 카드도 자리를 비워 제목·날짜 줄을 한 줄에 맞춘다 */
+html.vrs-ls-qr #vrs-docs .vrs-pg > i { height: 3px; background: var(--vrs-line); }
+html.vrs-ls-qr #vrs-docs .vrs-pg > em { display: none; }
+@media (min-width: 1024px) {
+	html.vrs-ls-qr #vrs-docs .vrs-wz-box { --wz-px: 14px; --wz-py: 13px; min-height: 176px; padding-bottom: 14px; }
+	html.vrs-ls-qr #vrs-docs .vrs-wz-tx { font-size: 13.5px; -webkit-line-clamp: 8; }
+	html.vrs-ls-qr #vrs-docs .vrs-card-t { font-size: 15px; margin-top: 9px; }
+	html.vrs-ls-qr #vrs-docs .vrs-wz-meta { font-size: 12px; }
+}
+@media (max-width: 640px) {
+	html.vrs-ls-qr #vrs-docs .vrs-wz-box { min-height: 148px; }
+	html.vrs-ls-qr #vrs-docs .vrs-card-t { font-size: 13.5px; }
+	html.vrs-ls-qr #vrs-docs .vrs-wz-meta { font-size: 11px; }
+}
+
+/* 목록 모양 전환 (카드형 / 노트형 / 줄 목록) — 글쓰기·설정 버튼은 우측 끝에 크게 */
 .vrs-hero-m .vrs-listtog { gap: 2px; }
 .vrs-hero-m .vrs-hero-act { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .vrs .vrs-hero-m .vrs-hero-btn,
@@ -515,12 +658,49 @@ html.vrs-ls-line #vrs-docs .vrs-pg > em { display: none; }
 }
 .vrs .vrs-hero-m .vrs-hero-btn svg,
 .vrs .vrs-listfoot .vrs-hero-btn svg { width: 18px; height: 18px; }
+/* v1.2.12 목록 상단 바 한 줄 정리 — 데스크톱(721px 이상)에서 편수·목록 모양·정렬·바로가기·글쓰기·전체 선택·게시물관리·설정
+   8요소가 두 줄로 감기지 않고 한 줄에 들어가도록 버튼 높이·패딩·글자·아이콘·간격을 조금씩 줄인다.
+   높이를 32px 로 맞춰(편수·목록 모양·정렬·동작 버튼) 윗선이 나란히 서게 하고, 820px 이상에서는 줄바꿈을 막는다(nowrap).
+   720px 이하 모바일은 아래 @media (max-width:720px) 규칙(아이콘 전용 36px 한 줄)을 그대로 쓴다. */
+@media (min-width: 721px) {
+	.vrs-hero-m { gap: 6px; }
+	.vrs-hero-m > span { height: 32px; gap: 4px; font-size: 12.5px; white-space: nowrap; }
+	.vrs .vrs-hero-m .vrs-hero-btn { height: 32px; padding: 0 7px; border-radius: 8px; font-size: 12px; gap: 3px; letter-spacing: -.01em; }
+	.vrs .vrs-hero-m .vrs-hero-btn svg { width: 14px; height: 14px; }
+	.vrs .vrs-hero-m .vrs-sort-btn .vrs-sort-cv { width: 11px; height: 11px; }
+	.vrs-hero-m .vrs-hero-act { gap: 3px; }
+	.vrs-hero-m .vrs-listtog { height: 32px; padding: 1px 2px; }
+	.vrs .vrs-hero-m .vrs-listtog-b { height: 28px; padding: 0 6px; font-size: 11.5px; }
+	.vrs .vrs-hero-m .vrs-chk-all { gap: 4px; }
+	.vrs .vrs-hero-m .vrs-chk-all input { width: 14px; height: 14px; }
+}
+@media (min-width: 820px) {
+	.vrs-hero-m,
+	.vrs-hero-m .vrs-hero-act { flex-wrap: nowrap; }
+}
 .vrs-listfoot { display: flex; justify-content: flex-end; margin: 18px 0 0; }
 @media (max-width: 720px) {
 	.vrs .vrs-hero-m .vrs-hero-btn,
 	.vrs .vrs-listfoot .vrs-hero-btn { height: 36px; padding: 0 14px; font-size: 13px; }
-	.vrs .vrs-hero-m .vrs-hero-btn .vrs-btn-tx,
+	/* v1.2.4: 최신순 버튼과 목록 아래 글쓰기 버튼은 모바일에서도 글자 포함 그대로 보여 준다 */
+	.vrs .vrs-hero-m .vrs-sort-btn .vrs-btn-tx,
 	.vrs .vrs-listfoot .vrs-hero-btn .vrs-btn-tx { display: inline; }
+	/* v1.2.4: 목록 위 바로가기·글쓰기·전체 선택·게시물관리·설정(.vrs-hero-act)은 모바일에서 아이콘만 정사각형으로 한 줄에.
+	   한 줄에 다 안 들어가면 줄바꿈으로 쌓지 않고 그 줄 안에서 가로로 스크롤한다 */
+	.vrs .vrs-hero-m .vrs-hero-act {
+		flex-wrap: nowrap; flex: 0 1 auto; min-width: 0; max-width: 100%;
+		gap: 6px; overflow-x: auto; overscroll-behavior-x: contain;
+		-webkit-overflow-scrolling: touch; scrollbar-width: none;
+	}
+	.vrs .vrs-hero-m .vrs-hero-act::-webkit-scrollbar { display: none; }
+	/* 글쓰기·관리자 버튼을 감싼 <span>은 상자 없이 풀어 버튼 다섯을 같은 간격의 flex 항목으로 만든다 */
+	.vrs .vrs-hero-m .vrs-hero-act > span { display: contents; }
+	.vrs .vrs-hero-m .vrs-hero-act .vrs-hero-btn {
+		flex: 0 0 36px; width: 36px; height: 36px; padding: 0; gap: 0;
+	}
+	.vrs .vrs-hero-m .vrs-hero-act .vrs-hero-btn .vrs-btn-tx { display: none; }
+	/* 전체 선택은 아이콘이 없는 체크박스라 상자 안에 체크박스만 조금 크게 보인다 */
+	.vrs .vrs-hero-m .vrs-hero-act .vrs-chk-all input { width: 18px; height: 18px; }
 }
 .vrs-listtog {
 	display: inline-flex; align-items: center; gap: 2px;
@@ -541,13 +721,45 @@ html.vrs-ls-line #vrs-docs .vrs-pg > em { display: none; }
 	border-color: color-mix(in srgb, var(--vrs-accent) 35%, var(--vrs-line));
 }
 
-/* 목록 순서 반전 버튼 (최신순 ↔ 1화부터). 뒤집힌 상태는 강조색으로 표시한다 */
-.vrs .vrs-sort-btn svg { transition: transform .18s; }
-.vrs .vrs-sort-btn[data-order='desc'] {
+/* v1.2.7 목록 정렬 메뉴 (최신순 / 오래된순 / 최근 수정순)
+   .vrs-sort 안의 버튼(.vrs-sort-btn)을 누르면 아래로 메뉴(.vrs-sort-menu)가 펼쳐진다.
+   <button> 은 .vrs button 규칙(테두리·배경 없음)을 받으므로 버튼 모양을 여기서 다시 준다.
+   기본(최신순)이 아닌 정렬(오래된순·최근 수정순)은 강조색으로 표시한다. */
+.vrs .vrs-sort { position: relative; }
+.vrs .vrs-sort-btn {
+	border: 1px solid var(--vrs-line); background: var(--vrs-surface); color: var(--vrs-ink-2);
+	cursor: pointer;
+}
+.vrs .vrs-sort-btn:hover { color: var(--vrs-ink); border-color: var(--vrs-ink-3); background: var(--vrs-surface-2); }
+.vrs .vrs-sort-btn:active { transform: translateY(1px); }
+.vrs .vrs-sort-btn[aria-expanded='true'] { color: var(--vrs-ink); border-color: var(--vrs-ink-3); }
+.vrs .vrs-sort-btn .vrs-sort-ic { transition: transform .18s; }
+.vrs .vrs-sort-btn .vrs-sort-cv { width: 12px; height: 12px; opacity: .6; transition: transform .18s; }
+.vrs .vrs-sort-btn[aria-expanded='true'] .vrs-sort-cv { transform: rotate(180deg); }
+.vrs .vrs-sort-btn[data-sort-opt='old'],
+.vrs .vrs-sort-btn[data-sort-opt='upd'] {
 	color: var(--vrs-accent); background: var(--vrs-accent-soft);
 	border-color: color-mix(in srgb, var(--vrs-accent) 35%, var(--vrs-line));
 }
-.vrs .vrs-sort-btn[data-order='desc'] svg { transform: rotate(180deg); }
+.vrs .vrs-sort-btn[data-sort-opt='old']:hover,
+.vrs .vrs-sort-btn[data-sort-opt='upd']:hover { color: var(--vrs-accent); background: var(--vrs-accent-soft); }
+.vrs .vrs-sort-btn[data-sort-opt='old'] .vrs-sort-ic { transform: rotate(180deg); }
+.vrs-sort-menu {
+	position: absolute; top: calc(100% + 6px); right: 0; z-index: 60;
+	min-width: 152px; padding: 5px;
+	border-radius: 12px; border: 1px solid var(--vrs-line);
+	background: var(--vrs-surface);
+	box-shadow: var(--vrs-shadow-lg, 0 10px 28px rgba(0, 0, 0, .18));
+}
+.vrs-sort-menu[hidden] { display: none; }
+.vrs .vrs-sort-opt {
+	display: flex; align-items: center; justify-content: space-between; gap: 10px;
+	height: 36px; padding: 0 10px; border-radius: 8px;
+	font-size: 13.5px; font-weight: 600; color: var(--vrs-ink-2); white-space: nowrap;
+}
+.vrs .vrs-sort-opt:hover { color: var(--vrs-ink); background: var(--vrs-surface-2); }
+.vrs .vrs-sort-opt.on { color: var(--vrs-accent); background: var(--vrs-accent-soft); }
+.vrs .vrs-sort-opt.on::after { content: "✓"; font-size: 12px; line-height: 1; }
 
 /* 읽은 위치 표시 */
 .vrs-pg { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; }
@@ -560,6 +772,18 @@ html.vrs-ls-line #vrs-docs .vrs-pg > em { display: none; }
 .vrs-pg > em { font-style: normal; font-size: 11px; color: var(--vrs-ink-3); flex: 0 0 auto; font-variant-numeric: tabular-nums; }
 .vrs-pg-sm { margin: 0; gap: 5px; }
 .vrs-pg-sm > i { height: 2px; }
+
+/* 읽은 상태 점 (v1.2.2 · list_progress = D, v1.2.3 위치·모양 다듬기)
+   줄 목록은 번호 바로 뒤(vrs-pgd-t), 카드형은 하단 정보 줄 오른쪽 끝(vrs-pgd-m)에 선다.
+   안 읽음(클래스 없음)은 글자색 테두리만 두고 가운데 투명한 링, 회색(2% 이상 50% 미만)·강조색(50% 이상)은 테두리 없이 채운다 */
+.vrs-pgd { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: transparent; border: 1.5px solid var(--vrs-ink); box-sizing: border-box; margin-right: 7px; vertical-align: middle; flex: 0 0 auto; transition: background-color .15s, border-color .15s; }
+.vrs-pgd.is-low { background: var(--vrs-ink-3); border-color: transparent; }
+.vrs-pgd.is-high { background: var(--vrs-accent); border-color: transparent; }
+.vrs-pgd-sm { width: 7px; height: 7px; margin-right: 6px; }
+.vrs-card-t > .vrs-pgd-t { display: none; }
+html.vrs-ls-line .vrs-card-t > .vrs-pgd-t { display: inline-block; margin-right: 6px; }
+.vrs-card-m > .vrs-pgd-m { display: none; margin-left: auto; margin-right: 0; }
+html:not(.vrs-ls-line) .vrs-card-m > .vrs-pgd-m { display: inline-block; }
 
 .vrs-empty {
 	display: flex; align-items: center; justify-content: center; gap: 8px;
@@ -642,6 +866,40 @@ html.vrs-ls-line #vrs-docs .vrs-pg > em { display: none; }
 .vrs-article-m { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0 0; color: var(--vrs-ink-3); font-size: 12.5px; }
 .vrs-article-m > span { display: inline-flex; align-items: center; gap: 4px; }
 .vrs-article-nick { font-weight: 700; color: var(--vrs-ink-2); }
+/* 글쓴이 이름을 누르면 라이믹스 회원 팝업 메뉴(#popup_menu_area)가 뜬다 — 회원 글은 a.member_{srl}, 목록 카드는 카드 링크 안의 span.member_{srl} */
+.vrs-article-m > a.vrs-article-nick { display: inline-flex; align-items: center; gap: 4px; }
+.vrs-article-nick .vrs-article-gim { width: 16px; height: 16px; object-fit: contain; border-radius: 2px; flex: 0 0 auto; }
+/* 라이믹스 member_extra_info 애드온은 PC 방문자에게 member_{srl} 클래스가 붙은 요소 안에 그룹 이미지 마크 img를 자동으로 하나 더 끼워 넣는다.
+   스킨이 직접 넣은 아이콘(.vrs-article-gim/.vrs-card-gim) 하나만 보이도록, 애드온이 넣은 클래스 없는 img는 숨긴다.
+   (모바일은 이 애드온이 꺼져 있어 스킨 아이콘 하나만 나온다) */
+.vrs-article-nick > img:not(.vrs-article-gim),
+.vrs-card-m .vrs-card-u > img:not(.vrs-card-gim) { display: none; }
+.vrs-card-m .vrs-card-u[class*="member_"],
+.vrs-article-nick[class*="member_"] { cursor: pointer; }
+.vrs-card-m .vrs-card-u[class*="member_"]:hover,
+.vrs .vrs-article-m a.vrs-article-nick[class*="member_"]:hover { color: var(--vrs-ink-2); text-decoration: underline; text-underline-offset: 2px; }
+/* 라이믹스 회원 팝업 메뉴(#popup_menu_area, body 바로 아래에 붙는다) — 레이아웃의 다크모드 전역 규칙
+   (body.color_scheme_dark div/a ... !important)이 배경을 투명하게, 글자를 16px 밝은색으로 덮어쓰지 못하게
+   아이디를 겹쳐 특이도를 높이고 !important 로 코어 기준(흰 바탕·#212121·12px)을 지킨다 */
+#popup_menu_area#popup_menu_area#popup_menu_area {
+	background: #fff !important; border-color: #eee !important; color: #212121 !important; font-size: 12px !important;
+}
+#popup_menu_area#popup_menu_area#popup_menu_area a,
+#popup_menu_area#popup_menu_area#popup_menu_area li,
+#popup_menu_area#popup_menu_area#popup_menu_area div,
+#popup_menu_area#popup_menu_area#popup_menu_area span { font-size: 12px !important; }
+#popup_menu_area#popup_menu_area#popup_menu_area a { color: #212121 !important; }
+#popup_menu_area#popup_menu_area#popup_menu_area a:hover,
+#popup_menu_area#popup_menu_area#popup_menu_area a:active,
+#popup_menu_area#popup_menu_area#popup_menu_area a:focus { background: #eee !important; }
+@media screen and (max-width: 400px) {
+	#popup_menu_area#popup_menu_area#popup_menu_area { min-width: 120px !important; max-width: 95% !important; font-size: 13px !important; }
+	#popup_menu_area#popup_menu_area#popup_menu_area a,
+	#popup_menu_area#popup_menu_area#popup_menu_area li,
+	#popup_menu_area#popup_menu_area#popup_menu_area div,
+	#popup_menu_area#popup_menu_area#popup_menu_area span { font-size: 13px !important; }
+	#popup_menu_area#popup_menu_area#popup_menu_area a { padding: 10px !important; }
+}
 /* 글 상단 [수정] — 작성자·관리자에게만 보인다(_read.html cond). 모바일에서도 글자 '수정'이 보이도록 .vrs-btn-tx 대신 .vrs-edit-tx 를 쓴다 */
 .vrs .vrs-article-m .vrs-edit-top {
 	flex: 0 0 auto; margin-left: auto; height: 28px; padding: 0 10px;
@@ -1834,3 +2092,8 @@ html.vrs-ls-line .vrs-card-chk { top: 50%; right: 2px; transform: translateY(-50
 @media (max-width: 720px) {
 	#vrs-app .vrs-resume { top: 12vh; max-width: calc(100vw - 24px); padding: 9px 10px; gap: 6px; font-size: .86rem; }
 }
+
+/* --- v1.2.1: PhotoSwipe 이미지 뷰어 닫힘 안전 가드 ---
+   PhotoSwipe 는 닫을 때 destroy() 에서 aria-hidden="true" 를 먼저 박고 className 을 열기 전 값으로 되돌린다.
+   그래도 닫힌 상태(aria-hidden="true")에서는 CSS 로 확실히 감춰 화면 클릭을 막지 않게 한다. */
+.pswp[aria-hidden="true"] { display: none !important; pointer-events: none !important; }
