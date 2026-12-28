@@ -1,8 +1,10 @@
 /* MH Viewer — 관리자 전용 메모판 (v1.1.2)
    · 글마다 서버(files/vrs_memo/<문서번호>.json, memo.php)에 저장한다. 관리자에게만 이 스크립트가 실린다.
    · 상단 바 [메모](#vrs-memo-tg) → 본문 오른쪽 패널(#vrs-memo) / 좁은 화면은 아래 시트
-   · 본문(#vrs-body)에서 문장을 고르면 [메모판에 담기] 버튼이 뜨고, 복사(Ctrl+C·우클릭 복사·모바일 복사)하면
-     그 내용을 회차명(.vrs-article-t) + 몇째 줄과 함께 자동으로 메모판에 담아 서버에 저장한다.
+   · 본문(#vrs-body)에서 문장을 고르면 [메모판에 담기] 버튼이 뜬다.
+   · v1.2.18: 본문에서 복사(Ctrl+C·우클릭 복사·모바일 복사)하면 클립보드에 복사만 한다 —
+     메모판에 담지 않고 메모판도 열지 않는다(복사 안내 토스트만 띄운다).
+     메모판에는 [메모판에 담기] 를 눌렀을 때만 회차명(.vrs-article-t) + 몇째 줄과 함께 담고 메모판을 연다.
    · [메모판에 담기] 는 고른 글을 클립보드에도 같이 복사한다(v0.2.37, 자기 copy 이벤트는 무시).
    · PC 넓은 화면(>=1024px) 스크롤 모드에서는 본문 왼쪽 여백에 줄 번호(#vrs-linenums)를 보여 준다(v0.2.37).
      번호는 위치 계산(buildLineMap)의 빈 줄 제외 줄 순번과 같다.
@@ -2337,15 +2339,16 @@
 			if (!selText) return;
 			var text = selText;
 			var cap = { text: selText, loc: selLoc, lineLabel: selLine };
-			if (!open) setOpen(true, true);
+			/* v1.2.18: 메모판에 담는 유일한 길 — 담고 나서 메모판을 반드시 연다(닫혀 있거나 hidden 이면 연다) */
+			if (!open || panel.hidden) setOpen(true, true);
 			if (notesOpen) setNotesOpen(false);
 			/* v0.2.37: 클립보드에도 같이 복사 (self copy 이벤트는 suppressCopy 로 무시) */
 			copyForSelection(text);
 			if (!loaded) {
-				load().then(function () { if (loaded) acceptCapture(cap, { toast: false, clear: true }); });
+				load().then(function () { if (loaded) acceptCapture(cap, { toast: true, clear: true }); });
 				return;
 			}
-			acceptCapture(cap, { toast: false, clear: true });
+			acceptCapture(cap, { toast: true, clear: true });
 		}
 		function clearSelection() {
 			try {
@@ -2354,7 +2357,9 @@
 			} catch (e) {}
 		}
 
-		/* 본문에서 복사(copy)하면 자동으로 메모판에 담는다 (패널이 닫혀 있어도 저장) */
+		/* v1.2.18: 본문에서 복사(copy)하면 클립보드에만 복사한다(브라우저 기본 복사 그대로).
+		   v0.2.33~v1.2.17 에서는 복사하면 메모판에 자동으로 담았지만, 이제 메모판에는
+		   [메모판에 담기] 로만 담는다. 복사가 됐다는 안내 토스트만 띄운다. */
 		function onCopy(e) {
 			if (suppressCopy) return;
 			try {
@@ -2365,11 +2370,7 @@
 				var cap = captureSelection();
 				if (!cap || !cap.text) return;
 				window.setTimeout(function () {
-					if (!loaded) {
-						load().then(function () { if (loaded) acceptCapture(cap, { toast: true, clear: false }); });
-						return;
-					}
-					acceptCapture(cap, { toast: true, clear: false });
+					toast('복사했습니다' + (cap.lineLabel ? ' (' + cap.lineLabel + ')' : ''));
 				}, 0);
 			} catch (err) {}
 		}
@@ -2417,7 +2418,7 @@
 				selTimer = window.setTimeout(updateSel, 140);
 			});
 
-			/* 본문에서 복사하면 자동으로 메모판에 담기 (v0.2.33) */
+			/* 본문에서 복사하면 클립보드에만 복사 — 안내 토스트만 (v1.2.18. v0.2.33~v1.2.17 은 메모판에 자동 담기) */
 			document.addEventListener('copy', onCopy, true);
 
 			if (selBtn) {

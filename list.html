@@ -360,7 +360,7 @@
 						if ($vrs_wz_date === '') $vrs_wz_date = (string)$document->getRegdate('Y년 m월 d일');
 					}
 					<p class="vrs-card-chips" cond="$vrs_list_cate_show && $vrs_cd_cat">
-						<span class="vrs-card-chip-cate<!--@if($vrs_cd_cc)--> vrs-has-cat<!--@end-->" cond="$vrs_list_cate_show && $vrs_cd_cat"{$vrs_cd_chip_attr}>{$vrs_cd_cat->title}</span>
+						<span class="vrs-card-chip-cate<!--@if($vrs_cd_cc)--> vrs-has-cat<!--@end-->" cond="$vrs_list_cate_show && $vrs_cd_cat"{$vrs_cd_chip_attr} data-cat-url="{getUrl('category', $vrs_cd_cat->category_srl, 'page', '', 'document_srl', '')}" tabindex="0" role="link" aria-label="분류 {$vrs_cd_cat->title}만 모아보기">{$vrs_cd_cat->title}</span>
 					</p>
 					<h2 class="vrs-card-t"><span class="vrs-card-no" cond="isset($vrs_ep_no[$document->document_srl])">{$vrs_ep_no[$document->document_srl]}</span><span class="vrs-pgd vrs-pgd-t" cond="$vrs_list_progress_dot" data-pgd="{$document->document_srl}" aria-hidden="true"></span><span class="vrs-card-cate" cond="$vrs_list_cate_show && $vrs_cd_cat"{$vrs_cate_attr}>{$vrs_cd_cat->title}</span>{$document->getTitle(140)}</h2>
 					<p class="vrs-card-sum" cond="$document->getSummary(480)">{$document->getSummary(480)}</p>
@@ -431,7 +431,7 @@
 	</main>
 
 	<!-- 최근에 읽던 글로 이어가기 팝업: 이 게시판에서 마지막으로 연 글이 있으면 js/viewer.js 가 채워 보여 준다 -->
-	<div class="vrs-recent" id="vrs-recent" hidden>
+	<div class="vrs-recent" id="vrs-recent" hidden cond="$mi->recent_popup != 'N'">
 		<div class="vrs-recent-veil" data-vrs-recent-close></div>
 		<div class="vrs-recent-box" role="dialog" aria-modal="true" aria-labelledby="vrs-recent-title" aria-describedby="vrs-recent-doc vrs-recent-meta" tabindex="-1">
 			<div class="vrs-recent-hd">

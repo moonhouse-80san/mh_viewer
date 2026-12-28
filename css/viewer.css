@@ -499,7 +499,7 @@ html.vrs-cc #vrs-app .vrs-btn.vrs-fullbtn.on {
 .vrs-card-m .vrs-card-gim { width: 14px; height: 14px; object-fit: contain; border-radius: 2px; }
 
 /* 노트형 전용 요소 (v1.2.6) — 기본 카드형·줄 목록에서는 감춰 둔다.
-   .vrs-card-chips: 제목 위 분류 칩 줄, .vrs-wz-top / .vrs-wz-meta: 노트 상자와 그 아래 날짜 줄 */
+   .vrs-card-chips: 노트 상자 왼쪽 위(체크박스 오른쪽) 분류 칩, .vrs-wz-top / .vrs-wz-meta: 노트 상자와 그 아래 날짜 줄 */
 .vrs-card-chips { display: none; }
 .vrs-wz-top, .vrs-wz-meta { display: none; }
 
@@ -544,7 +544,7 @@ html.vrs-ls-line #vrs-docs .vrs-pg > em { display: none; }
    열 수: 모바일 2열(<640) / 태블릿 3열(>=641) / 데스크톱 4열(>=1024), gap 14~16px.
    카드 구조: 위 = 노트 상자(.vrs-wz-box, 오른쪽 위 모서리를 사선으로 자르고 둥근 모서리는 clip-path 로 함께 그린다.
    공지 글이면 잘린 모서리 자리에 노란 별(.vrs-wz-star)), 상자 안 = 대표 이미지(.vrs-wz-th, 있을 때) + 본문 앞부분(.vrs-wz-tx, 줄바꿈 유지),
-   상자 아래 가운데 = 분류 칩(.vrs-card-chips) → 굵은 제목(.vrs-card-t) → 날짜(.vrs-wz-meta) → 얇은 진행바(.vrs-pg).
+   상자 왼쪽 위(관리자 체크박스 오른쪽, v1.2.13) = 분류 칩(.vrs-card-chips), 상자 아래 가운데 = 굵은 제목(.vrs-card-t) → 날짜(.vrs-wz-meta) → 얇은 진행바(.vrs-pg).
    색은 모두 테마 변수(--vrs-*)라 다크모드·방문자 색 설정(vrs:colors:<mid>, --vrs-cc-*)을 그대로 따른다.
    ========================================================================== */
 html.vrs-ls-qr #vrs-docs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; align-items: stretch; }
@@ -564,10 +564,12 @@ html.vrs-ls-qr #vrs-docs .vrs-card-a {
 html.vrs-ls-qr #vrs-docs .vrs-card-a:hover { border: 0; box-shadow: none; transform: none; }
 html.vrs-ls-qr #vrs-docs.vrs-mg .vrs-card-a { padding-right: 0; }
 /* 관리자 글 선택 체크박스는 노트 상자 왼쪽 위에 얹는다(오른쪽 위는 별 자리).
-   관리자 화면(.vrs-mg)에서는 상자 위쪽 안여백을 34px 로 늘려 체크박스가 본문 첫 줄을 가리지 않게 한다(썸네일은 그대로 위 끝까지 붙는다) */
+   분류 칩(v1.2.13)도 상자 왼쪽 위 체크박스 바로 오른쪽에 얹고, 상자 위쪽 안여백을 34px 로 늘려
+   체크박스·분류 칩이 본문 첫 줄을 가리지 않게 한다(썸네일은 그대로 위 끝까지 붙는다) */
 html.vrs-ls-qr #vrs-docs .vrs-card-chk { top: 2px; left: 2px; right: auto; width: 32px; height: 32px; border-radius: 8px; }
 html.vrs-ls-qr #vrs-docs .vrs-card-chk:hover { background: color-mix(in srgb, var(--vrs-ink) 10%, transparent); }
 html.vrs-ls-qr #vrs-docs.vrs-mg .vrs-wz-box { --wz-py: 34px; }
+html.vrs-ls-qr #vrs-docs .vrs-card:has(.vrs-card-chips) .vrs-wz-box { --wz-py: 34px; }
 
 /* 노트 상자 감싸개 — 별을 상자 모서리(잘린 자리)에 얹으려고 position 기준을 잡는다. 남는 세로 공간은 상자가 다 채워 한 줄 카드끼리 높이가 맞는다 */
 html.vrs-ls-qr #vrs-docs .vrs-wz-top { order: 1; position: relative; display: flex; flex: 1 1 auto; min-width: 0; }
@@ -607,22 +609,37 @@ html.vrs-ls-qr #vrs-docs .vrs-wz-tx {
 }
 html.vrs-ls-qr #vrs-docs .vrs-wz-hasth .vrs-wz-tx { -webkit-line-clamp: 3; font-size: 12px; color: var(--vrs-ink-2); }
 
-/* 상자 아래 가운데: 분류 칩(설정 list_cate=Y 때만 그려진다) → 제목 → 날짜 → 진행바 */
-html.vrs-ls-qr #vrs-docs .vrs-card-chips { order: 2; display: flex; justify-content: center; flex-wrap: wrap; align-items: center; gap: 4px; margin: 9px 0 0; }
+/* 상자 왼쪽 위(v1.2.13): 분류 칩(설정 list_cate=Y 때만 그려진다) — 관리자 체크박스 바로 오른쪽에 나란히 얹는다.
+   절대배치 기준은 카드 좌상단 .vrs-card-a. 비관리자는 상자 안쪽 왼쪽 여백 자리(--wz-px 12px, 1024px 이상 14px),
+   관리자(.vrs-mg)는 체크박스(32px + 여백) 뒤 38px 에서 시작한다. 상자 아래 흐름에서 빠졌으므로 아래 제목 여백은 그대로 8/9px 다. */
+html.vrs-ls-qr #vrs-docs .vrs-card-chips {
+	position: absolute; top: 9px; left: 12px; right: 8px; z-index: 1;
+	display: flex; justify-content: flex-start; align-items: center; gap: 4px; flex-wrap: nowrap;
+	margin: 0;
+}
+html.vrs-ls-qr #vrs-docs.vrs-mg .vrs-card-chips { left: 38px; }
 html.vrs-ls-qr #vrs-docs .vrs-card-chip-cate {
-	display: inline-flex; align-items: center; max-width: 100%;
+	display: inline-flex; align-items: center; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
 	padding: 1px 8px; border-radius: 999px;
 	font-size: 10.5px; font-weight: 700; line-height: 1.5; white-space: nowrap;
 	color: var(--vrs-ink-2); background: var(--vrs-surface-2);
 }
 html.vrs-ls-qr #vrs-docs .vrs-card-chip-cate.vrs-has-cat { color: var(--vrs-cat); background: color-mix(in srgb, var(--vrs-cat) 13%, transparent); }
+/* v1.2.14: 분류 칩을 누르면 그 분류만 모아 보는 목록(분류 탭과 같은 category 필터 주소, data-cat-url)으로 간다.
+   크기·위치는 그대로 두고 누를 수 있는 느낌만 보탠다(cursor·hover·focus-visible·active). */
+html.vrs-ls-qr #vrs-docs .vrs-card-chip-cate[data-cat-url] { cursor: pointer; -webkit-tap-highlight-color: color-mix(in srgb, var(--vrs-ink) 12%, transparent); }
+html.vrs-ls-qr #vrs-docs .vrs-card-chip-cate[data-cat-url]:hover,
+html.vrs-ls-qr #vrs-docs .vrs-card-chip-cate[data-cat-url]:focus-visible { background: color-mix(in srgb, var(--vrs-ink) 16%, var(--vrs-surface-2)); color: var(--vrs-ink); box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 42%, transparent); }
+html.vrs-ls-qr #vrs-docs .vrs-card-chip-cate.vrs-has-cat[data-cat-url]:hover,
+html.vrs-ls-qr #vrs-docs .vrs-card-chip-cate.vrs-has-cat[data-cat-url]:focus-visible { background: color-mix(in srgb, var(--vrs-cat) 26%, transparent); color: var(--vrs-cat); }
+html.vrs-ls-qr #vrs-docs .vrs-card-chip-cate[data-cat-url]:active { filter: brightness(.92); }
 html.vrs-ls-qr #vrs-docs .vrs-card-t {
 	order: 3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
 	margin: 8px 2px 0; text-align: center;
 	font-size: 14px; line-height: 1.42; font-weight: 700; letter-spacing: -.01em;
 	transition: color .15s;
 }
-html.vrs-ls-qr #vrs-docs .vrs-card-t > .vrs-card-cate { display: none; }	/* 분류는 위 칩 줄로 옮겨 보여 준다 */
+html.vrs-ls-qr #vrs-docs .vrs-card-t > .vrs-card-cate { display: none; }	/* 분류는 상자 안 칩(.vrs-card-chips)으로 옮겨 보여 준다 */
 html.vrs-ls-qr #vrs-docs .vrs-card-t > .vrs-card-no { margin: 0 .32em 0 0; padding: 0 .38em; border-radius: 5px; background: var(--vrs-accent-soft); color: var(--vrs-accent); font-size: .78em; vertical-align: .1em; }
 html.vrs-ls-qr #vrs-docs .vrs-wz-meta {
 	order: 4; display: flex; align-items: center; justify-content: center; gap: 5px;
@@ -638,6 +655,7 @@ html.vrs-ls-qr #vrs-docs .vrs-pg > i { height: 3px; background: var(--vrs-line);
 html.vrs-ls-qr #vrs-docs .vrs-pg > em { display: none; }
 @media (min-width: 1024px) {
 	html.vrs-ls-qr #vrs-docs .vrs-wz-box { --wz-px: 14px; --wz-py: 13px; min-height: 176px; padding-bottom: 14px; }
+	html.vrs-ls-qr #vrs-docs .vrs-card-chips { left: 14px; }
 	html.vrs-ls-qr #vrs-docs .vrs-wz-tx { font-size: 13.5px; -webkit-line-clamp: 8; }
 	html.vrs-ls-qr #vrs-docs .vrs-card-t { font-size: 15px; margin-top: 9px; }
 	html.vrs-ls-qr #vrs-docs .vrs-wz-meta { font-size: 12px; }
@@ -760,6 +778,45 @@ html.vrs-ls-qr #vrs-docs .vrs-pg > em { display: none; }
 .vrs .vrs-sort-opt:hover { color: var(--vrs-ink); background: var(--vrs-surface-2); }
 .vrs .vrs-sort-opt.on { color: var(--vrs-accent); background: var(--vrs-accent-soft); }
 .vrs .vrs-sort-opt.on::after { content: "✓"; font-size: 12px; line-height: 1; }
+
+/* v1.2.15 모바일 목록 위 도구 줄 한 줄 정리 — 720px 이하에서 편수·목록 모양·정렬·바로가기·글쓰기·전체 선택·게시물관리·설정을
+   줄바꿈 없이 한 줄에 둔다. 높이는 30px 로 맞춘다(목록 모양 토글 30 · 정렬 30 · 동작 버튼 30).
+   .vrs-hero-m 에는 overflow 를 걸지 않는다 — overflow-x:auto 를 주면 overflow-y 도 auto 가 되어 position:absolute 인
+   정렬 드롭다운(.vrs-sort-menu)이 잘린다. 자리가 모자라면 v1.2.4 처럼 .vrs-hero-act 안에서만 가로로 스크롤한다. */
+@media (max-width: 720px) {
+	.vrs-hero-m { flex-wrap: nowrap; gap: 4px; }
+	.vrs-hero-m > span { flex: 0 0 auto; }
+	.vrs-hero-m .vrs-listtog { flex: 0 0 auto; height: 30px; padding: 1px 2px; gap: 1px; }
+	.vrs .vrs-hero-m .vrs-listtog-b { height: 26px; padding: 0 6px; font-size: 11px; letter-spacing: -.02em; }
+	.vrs .vrs-hero-m .vrs-sort-btn { height: 30px; padding: 0 8px; gap: 3px; font-size: 12px; border-radius: 8px; }
+	.vrs .vrs-hero-m .vrs-sort-btn .vrs-sort-ic { width: 14px; height: 14px; }
+	.vrs .vrs-hero-m .vrs-sort-btn .vrs-sort-cv { width: 11px; height: 11px; }
+	.vrs .vrs-hero-m .vrs-hero-act { flex-wrap: nowrap; margin-left: auto; gap: 3px; }
+	.vrs .vrs-hero-m .vrs-hero-act .vrs-hero-btn { flex: 0 0 30px; width: 30px; height: 30px; padding: 0; gap: 0; border-radius: 8px; border-width: 1px; border-style: solid; }
+	.vrs-hero-m .vrs-hero-act .vrs-pwa-btn { border-color: var(--vrs-line); }
+	.vrs .vrs-hero-m .vrs-hero-act .vrs-hero-btn svg { width: 15px; height: 15px; }
+	.vrs .vrs-hero-m .vrs-hero-act .vrs-chk-all input { width: 16px; height: 16px; }
+}
+/* 520px 이하: 편수(글 N편)를 숨기고 정렬 버튼을 아이콘 전용 30×30 으로 줄여 목록 모양·정렬·동작 버튼이 한 줄에 들어가게 한다.
+   현재 정렬명은 버튼의 title·aria-label 에 남아 있고, 오래된순·최근 수정순이면 강조색으로 보인다. */
+@media (max-width: 520px) {
+	.vrs-hero-m > span:first-child { display: none; }
+	.vrs .vrs-hero-m .vrs-sort-btn { flex: 0 0 30px; width: 30px; padding: 0; gap: 0; }
+	.vrs .vrs-hero-m .vrs-sort-btn .vrs-btn-tx,
+	.vrs .vrs-hero-m .vrs-sort-btn .vrs-sort-cv { display: none; }
+}
+/* 400px 이하(작은 휴대폰·페이지 확대 배율이 큰 화면): 목록 모양 글자와 버튼을 조금 더 줄여 네 아이콘까지 한 줄에 온전히 보이게 하고,
+   바로가기까지 다섯 아이콘인 게시판도 360px 폭에서 한 줄에 들어가게 한다.
+   320px 폭(내용 폭 ~286px)에서도 목록 모양 + 정렬 + 동작 4아이콘이 넘침·내부 스크롤 없이 들어간다. */
+@media (max-width: 400px) {
+	.vrs-hero-m { gap: 2px; }
+	.vrs-hero-m .vrs-listtog { padding: 1px; }
+	.vrs .vrs-hero-m .vrs-listtog-b { padding: 0 3px; }
+	.vrs .vrs-hero-m .vrs-hero-act { gap: 2px; }
+	.vrs .vrs-hero-m .vrs-hero-act .vrs-hero-btn { flex: 0 0 28px; width: 28px; height: 28px; }
+	.vrs .vrs-hero-m .vrs-hero-act .vrs-hero-btn svg { width: 14px; height: 14px; }
+	.vrs .vrs-hero-m .vrs-sort-btn { flex: 0 0 28px; width: 28px; height: 28px; }
+}
 
 /* 읽은 위치 표시 */
 .vrs-pg { display: flex; align-items: center; gap: 8px; margin: 10px 0 0; }
@@ -1185,14 +1242,16 @@ html:not(.vrs-ls-line) .vrs-card-m > .vrs-pgd-m { display: inline-block; }
 
 /* ==========================================================================
    책 넘김 모드 — 본문만 보이게 (v0.2.26 → v0.2.29)
-   글 머리·꼬리·이어 읽기 안내·view_copy(게시글 복사/TXT 저장)는 책 넘김에서 늘 감춘다.
+   글 머리·꼬리·view_copy(게시글 복사/TXT 저장)는 책 넘김에서 늘 감춘다.
+   이어 읽기 안내(#vrs-resume)는 v0.3.2부터 뷰포트 고정 팝업(position:fixed)이라 책 넘김
+   모드에서도 본문 흐름을 가리지 않으므로 감추지 않는다(v1.2.17) — 저장된 위치로 열린
+   회차에서 [그 대목부터]·[처음부터]를 고를 수 있어야 한다.
    이전/다음 글·댓글·[목록](fbFooter)·맨 위로 버튼은 전체 화면(html.vrs-fullpage)
    책 넘김에서만 감춘다. 일반 화면의 책 넘김에서는 책 창 아래로 스크롤하면
    이전·다음 글과 댓글이 나온다. 스크롤 모드로 돌아가면(#vrs-app 에서 is-book 이
    빠지면) 전부 원래대로 보인다.
    ========================================================================== */
 .vrs.is-book .vrs-article-hd,
-.vrs.is-book #vrs-resume,
 .vrs.is-book .vrs-article-ft,
 .vrs.is-book .view_copy { display: none !important; }
 html.vrs-fullpage .vrs.is-book .vrs-docnav,

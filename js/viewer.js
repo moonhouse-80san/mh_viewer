@@ -654,6 +654,42 @@
 	}
 
 	/* ------------------------------------------------------------------
+	   노트형 분류 칩 → 그 분류만 모아 보기 (v1.2.14)
+	     노트형 카드의 분류 칩(.vrs-card-chip-cate[data-cat-url])은 카드 링크(.vrs-card-a) 안에 있어
+	     그냥 두면 글 상세로 간다. 칩을 누르면(포커스에서 Enter·Space 도) 카드 이동을 막고
+	     칩의 data-cat-url(분류 탭과 같은 category 필터 주소)로 이동한다.
+	     capture 단계에서 받아 앵커 기본 동작과 카드 쪽 클릭 처리에 닿기 전에 끊는다.
+	   ------------------------------------------------------------------ */
+	function initCardCateLink() {
+		function chipOf(t) {
+			if (!t || !t.closest) return null;
+			var c = t.closest('.vrs-card-chip-cate[data-cat-url]');
+			return (c && c.getAttribute('data-cat-url')) ? c : null;
+		}
+		function go(c, e) {
+			var url = c.getAttribute('data-cat-url');
+			if (!url) return;
+			if (e) {
+				if (e.preventDefault) e.preventDefault();
+				if (e.stopPropagation) e.stopPropagation();
+			}
+			window.location.href = url;
+		}
+		document.addEventListener('click', function (e) {
+			if (e.defaultPrevented) return;
+			if (typeof e.button === 'number' && e.button !== 0) return;
+			var c = chipOf(e.target);
+			if (c) go(c, e);
+		}, true);
+		document.addEventListener('keydown', function (e) {
+			var k = e.key || '';
+			if (k !== 'Enter' && k !== ' ' && k !== 'Spacebar') return;
+			var c = chipOf(e.target);
+			if (c) go(c, e);
+		}, true);
+	}
+
+	/* ------------------------------------------------------------------
 	   목록 정렬 기억 (v1.2.7) — 최신순(list_order asc) / 오래된순(list_order desc) / 최근 수정순(last_update desc)
 	     정렬 버튼(#vrs-sort-btn)을 누르면 메뉴(#vrs-sort-menu)가 펼쳐지고, 고른 정렬을
 	     게시판별 localStorage vrs:sort:<mid> 에 'sort_index:order_type' 으로 저장한다.
@@ -976,6 +1012,7 @@
 		var lastSaveAt = 0;
 		var resumeTimer = 0;
 		var resumeDone = false;
+		var bookMeasureTimer = 0;
 		var snavEl = document.getElementById('vrs-snav');
 		var mbarEl = document.getElementById('vrs-mbar');
 		var mbarXBtn = document.getElementById('vrs-mbar-x');
@@ -1396,6 +1433,17 @@
 			current = measure();
 			updateStickyMbar();
 			syncSnav();
+			/* v1.2.17: 책 넘김은 쪽을 넘길 때 .vrs-book-flow 의 transform 을 0.22s 애니메이션한다.
+			   넘긴 직후의 currentPara() 는 아직 옮겨 가기 전 위치를 재므로 current 가 한 쪽 뒤처진다
+			   (저장 위치 문단 p 와 쪽 비율 r 이 어긋나 다시 열면 엉뚱한 쪽에서 열렸다).
+			   애니메이션이 끝난 뒤 한 번 더 재어 current 를 맞춘다. */
+			if (mode === 'book' && book) {
+				if (bookMeasureTimer) window.clearTimeout(bookMeasureTimer);
+				bookMeasureTimer = window.setTimeout(function () {
+					bookMeasureTimer = 0;
+					if (mode === 'book' && book) current = measure();
+				}, 280);
+			}
 		}
 
 		/* --- 저장 --- */
@@ -1578,6 +1626,7 @@
 		function showResume(pos) {
 			if (!resumeBox || !cfg.resumeNotice) return;
 			if (!pos || (pos.p || 0) <= 0) return;
+			if (typeof pos.r === 'number' && pos.r < 0.005) return;	/* v1.2.17: 맨 앞(0%)에 머문 기록으로는 안내하지 않는다 */
 			if (resumeDone) return;	/* v0.3.2: 안내는 한 번만 띄운다 */
 			resumeDone = true;
 			if (resumeTx) {
@@ -1595,7 +1644,7 @@
 			var close = document.getElementById('vrs-resume-x');
 			if (go) go.addEventListener('click', function () { goTo(saved, true); });
 			if (first) first.addEventListener('click', function () {
-				if (mode === 'book' && book) { book.first(); paintProgress(); }
+				if (mode === 'book' && book) { book.first(); paintProgress(); current = 0; }
 				else window.scrollTo({ top: 0, behavior: 'smooth' });
 				hideResume();
 				Pos.save(srl, { p: 0, t: total, r: 0 });
@@ -2165,7 +2214,7 @@
 				/* 책 넘김 일반 화면(v0.2.29)에서는 책 창 아래로 스크롤할 수 있으므로,
 				   스크롤해 내려가 있으면 먼저 맨 위로 올라간다(전체 화면처럼 스크롤이 없을 때만 첫 쪽으로) */
 				if (window.pageYOffset > 0) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-				if (mode === 'book' && book) { book.layout(0); return; }
+				if (mode === 'book' && book) { book.layout(0); paintProgress(); current = 0; return; }
 				window.scrollTo({ top: 0, behavior: 'smooth' });
 			});
 
@@ -3184,6 +3233,7 @@
 		initListSort();
 		initAdminPanel();
 		initCardSummary();
+		initCardCateLink();
 		initListProgress();
 		initRecentRecord();
 		initRecentPopup();

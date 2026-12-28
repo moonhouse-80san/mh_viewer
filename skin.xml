@@ -4,8 +4,8 @@
 	<title xml:lang="en">MH Viewer (Viewer-only)</title>
 	<description xml:lang="ko">글을 누르면 곧바로 뷰어로 열리는 읽기 전용 게시판 스킨. 회원별 이어 읽기 기억, 관리자 전용(비공개) 글과 배포, 라이믹스 다크모드 연동, 16px 인라인 SVG 아이콘.</description>
 	<description xml:lang="en">A reading board skin that opens every article straight in viewer mode. Per-member resume reading, admin-only (private) posts with release, Rhymix dark mode support, 16px inline SVG icons.</description>
-	<version>1.2.12</version>
-	<date>2026-12-26</date>
+	<version>1.3.0</version>
+	<date>2026-12-28</date>
 	<author email_address="80san@moonhouse.co.kr" link="https://moonhouse.co.kr/">
 		<name xml:lang="ko">80san</name>
 		<name xml:lang="en">80san</name>
@@ -325,6 +325,21 @@
 				<options value="D">
 					<title xml:lang="ko">점</title>
 					<title xml:lang="en">Dot</title>
+				</options>
+			</var>
+
+			<var name="recent_popup" type="select">
+				<title xml:lang="ko">최근에 읽던 글 팝업</title>
+				<title xml:lang="en">Recent post resume popup</title>
+				<description xml:lang="ko">목록 화면에 들어올 때 이 게시판에서 마지막으로 본 글을 "이어 보기" 팝업으로 띄울지 고른다. 메모 게시판처럼 이어 읽기가 필요 없는 곳은 숨기기로 둔다.</description>
+				<description xml:lang="en">Choose whether the last post read in this board appears as a resume-reading popup when entering the list. Set it to Hide for boards where resuming is not needed, such as the memo board.</description>
+				<options value="Y">
+					<title xml:lang="ko">보이기 (기본)</title>
+					<title xml:lang="en">Show (default)</title>
+				</options>
+				<options value="N">
+					<title xml:lang="ko">숨기기</title>
+					<title xml:lang="en">Hide</title>
 				</options>
 			</var>
 
