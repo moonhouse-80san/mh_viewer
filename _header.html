@@ -1,4 +1,5 @@
 <include target="_setting.html" />
+{@ $vrs_lt_on = (!$vrs_has_doc && !empty($vrs_list_screen) && $mi->x_tools == 'Y'); }
 
 <!-- 다크모드 깜빡임 방지: 본문을 그리기 전에 지금 테마를 html 에 표시해 둔다 -->
 <script>
@@ -93,6 +94,15 @@
 <load target="js/extras.js" type="body" />
 <!--@end-->
 
+<!-- v1.3.5 목록 도구 — 목록 화면에서만. 상단 바 [도구] 버튼 하나(#vrs-lt-tg)로 패널(#vrs-lxp)을 상단 바 바로 아래에 펼친다.
+     탭은 검색 | 북마크 | 글꼴 | 색 4개(읽기·오프라인은 본문 전용이라 넣지 않는다). 검색은 게시판 전체 게시글(제목·본문), 북마크는 게시판 전체 북마크, 글꼴·색은 본문 도구 패널과 같은 설정을 쓴다. 서버 쪽은 list_tools.php -->
+<!--@if($vrs_lt_on)-->
+{@ $vrs_lt_js = json_encode(array( 'mid' => $vrs_mid, 'moduleSrl' => (int)$vrs_module_srl, 'uid' => $vrs_uid, 'loggedIn' => (bool)(isset($logged_info->member_srl) && $logged_info->member_srl), 'api' => $vrs_skin_base . 'list_tools.php', 'resume' => $vrs_api )); }
+<load target="css/extras.css" />
+<script>window.vrsListToolsConfig = {$vrs_lt_js};</script>
+<load target="js/list_tools.js" type="body" />
+<!--@end-->
+
 <!--@if($vrs_has_doc && $mi->autoscroll_use == 'Y')-->
 <!-- 자동 스크롤 (스킨 자체 기능): 글 화면의 '스크롤' 읽기 모드에서만 js/autoscroll.js 가 퀵메뉴를 띄운다.
      v1.0.1: 퀵메뉴는 뷰포트 오른쪽 끝이 아니라 본문 오른쪽 선(일반 보기 .content_area, 전체 보기 #vrs-viewer)에
@@ -126,7 +136,7 @@ window.vrsMbarConfig = {
 <!-- 관리자 전용 메모판(v0.2.31) — 글마다 서버(files/vrs_memo/<문서번호>.json)에 저장. 본문 우측(좁은 화면은 아래 시트) -->
 <load target="css/memo.css" />
 <script>
-window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, module_srl: {$vrs_module_srl}, list: {$vrs_memo_list_json}, admin: {$vrs_is_admin_json} };
+window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, module_srl: {$vrs_module_srl}, list: {$vrs_memo_list_json}, admin: {$vrs_is_admin_json}, pickleName: {$vrs_pickle_name_json}, pickleSend: {$vrs_pickle_send_json} };
 </script>
 <load target="js/memo.js" type="body" />
 <!--@end-->
@@ -141,6 +151,12 @@ window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, module_
 @font-face{font-display:swap;font-family:NanumSquareNeo;src:url("https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareNeo/NanumSquareNeoTTF-dEb.woff") format("woff");font-weight:500}
 @font-face{font-display:swap;font-family:NanumSquareNeo;src:url("https://hangeul.pstatic.net/hangeul_static/webfont/NanumSquareNeo/NanumSquareNeoTTF-eHv.woff") format("woff");font-weight:700}
 </style>
+<!--@end-->
+
+<!--@if($vrs_fullpage && !$vrs_is_logged)-->
+<!-- v1.3.15 로그인 팝업(모달) — 전체 화면 상단 바의 [로그인] 버튼(#vrs-loginbtn)이 연다 (js/login.js) -->
+<load target="css/login_modal.css" />
+<load target="js/login.js" type="body" />
 <!--@end-->
 
 <include target="icons.html" />
@@ -232,21 +248,27 @@ window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, module_
 				</button>
 				<span class="vrs-sep" aria-hidden="true"></span>
 				<!--@end-->
+				<!--@if($vrs_lt_on)-->
+				<!-- v1.3.5 목록 상단 바 [도구]: 검색·북마크·글꼴·색 4탭 패널(#vrs-lxp)을 연다 — [메모] 왼쪽(js/list_tools.js). 도구 버튼의 배지는 북마크 개수 -->
+				<button type="button" class="vrs-btn vrs-ltool" id="vrs-lt-tg" aria-haspopup="dialog" aria-expanded="false" aria-controls="vrs-lxp" title="도구 — 검색·북마크·글꼴·색" aria-label="도구">
+					<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 4.5h6M11.5 4.5H14M2 11.5h2.5M8 11.5h6"/><circle cx="9.7" cy="4.5" r="1.7"/><circle cx="6.2" cy="11.5" r="1.7"/></svg><span class="vrs-btn-tx">도구</span><span class="vrs-ltool-n" id="vrs-lt-bm-n" hidden></span>
+				</button>
+				<!--@end-->
 				<!--@if($vrs_memo_list_only)-->
 				<!-- v1.2.9 목록 화면: 관리자 메모판 — 게시판 공통 노트를 목록에서 바로 연다. 다크모드 토글 바로 왼쪽 -->
 				<button type="button" class="vrs-btn vrs-memo-tg" id="vrs-memo-tg" aria-haspopup="dialog" aria-expanded="false" aria-controls="vrs-memo" title="메모판 — 이 게시판의 공통 노트를 봅니다" aria-label="메모판">
 					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-memo"></use></svg><span class="vrs-btn-tx">메모</span>
 				</button>
 				<!--@end-->
-				<button type="button" class="vrs-btn vrs-btn-i" id="vrs-scheme" title="밝게/어둡게" aria-label="밝게/어둡게">
-					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-moon"></use></svg>
-				</button>
-				<!--@if($vrs_color_ui && !($vrs_has_doc && $mi->x_tools == 'Y'))-->
-				<!-- v0.3.2: 글 화면에서 읽기 도구를 쓰면 색 설정은 도구 패널의 [색] 탭으로 옮긴다(목록 화면·도구 끔 상태에서는 상단 바에 그대로) -->
+				<!--@if($vrs_color_ui && !($vrs_has_doc && $mi->x_tools == 'Y') && !$vrs_lt_on)-->
+				<!-- v1.3.2: 다크모드와 자리를 맞바꿔 색 버튼을 다크모드 왼쪽에 둔다(목록 상단 바 [색][다크모드]). 글 화면에서 읽기 도구를 쓰면 색 설정은 도구 패널의 [색] 탭에 있다(v0.3.2). v1.3.5: x_tools=Y 목록에서는 [도구] 패널의 [색] 탭으로 들어간다 -->
 				<button type="button" class="vrs-btn vrs-cc-open" id="vrs-color" aria-haspopup="dialog" aria-expanded="false" aria-controls="vrs-color-panel" title="<!--@if($vrs_has_doc)-->본문 배경·글자색<!--@else-->배경·글자색<!--@end-->" aria-label="<!--@if($vrs_has_doc)-->본문 배경·글자색<!--@else-->배경·글자색<!--@end-->">
 					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-palette"></use></svg><span class="vrs-btn-tx">색</span>
 				</button>
 				<!--@end-->
+				<button type="button" class="vrs-btn vrs-btn-i" id="vrs-scheme" title="밝게/어둡게" aria-label="밝게/어둡게">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-moon"></use></svg>
+				</button>
 				<!--@if($vrs_memo_on && $vrs_has_doc)-->
 				<!-- 관리자 전용 메모판 — 이 글의 메모를 본문 오른쪽에 적어 둔다 (js/memo.js) -->
 				<button type="button" class="vrs-btn vrs-memo-tg" id="vrs-memo-tg" aria-haspopup="dialog" aria-expanded="false" aria-controls="vrs-memo" title="메모판 — 이 글의 메모를 본문 오른쪽에 적어 둡니다" aria-label="메모판">
@@ -263,6 +285,18 @@ window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, module_
 				<!--@end-->
 				</a>
 				<!--@end-->
+				<!--@if($vrs_fullpage)-->
+				<!-- v1.3.14 뷰어로 보기(전체 화면) 상단 바: 사이트 레이아웃의 로그인 버튼이 없으므로 PC 에서만 목록 버튼 왼쪽에 로그인/로그아웃 버튼을 둔다. 로그인은 라이믹스 기본 로그인 화면(dispMemberLoginForm)으로 간다 -->
+				<!--@if($vrs_is_logged)-->
+				<a class="vrs-btn vrs-authbtn" id="vrs-logoutbtn" href="{getUrl('act', 'dispMemberLogout', 'redirect_url', getUrl('act', ''))}" title="로그아웃">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-logout"></use></svg><span class="vrs-btn-tx">로그아웃</span>
+				</a>
+				<!--@else-->
+				<a class="vrs-btn vrs-authbtn" id="vrs-loginbtn" href="{$vrs_login_url}" title="로그인">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-user"></use></svg><span class="vrs-btn-tx">로그인</span>
+				</a>
+				<!--@end-->
+				<!--@end-->
 				<!--@if($mi->show_drawer == 'Y')-->
 				<a class="vrs-btn" id="vrs-drawer-tg" href="{getUrl('','mid',$mid,'document_srl','')}" title="글 목록" aria-expanded="false" aria-controls="vrs-drawer">
 					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-list"></use></svg><span class="vrs-btn-tx">목록</span>
@@ -270,6 +304,42 @@ window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, module_
 				<!--@end-->
 			</div>
 		</div>
+		<!--@if($vrs_lt_on)-->
+		<!-- v1.3.5 목록 도구 패널: 상단 바의 [도구] 버튼 하나로 연다. 탭 4개 — 검색 | 북마크 | 글꼴 | 색 (읽기·오프라인 없음).
+		     상단 바 바로 아래에 펼쳐진다. 색 설정 패널(#vrs-color-panel)은 js/list_tools.js 가 [색] 탭 안으로 옮긴다(본문 도구 패널과 같은 방식) -->
+		<div class="vrs-lxp" id="vrs-lxp" role="dialog" aria-label="도구" hidden>
+			<div class="vrs-lxp-hd">
+				<strong class="vrs-lxp-t" id="vrs-lxp-t">도구</strong>
+				<button type="button" class="vrs-btn vrs-btn-sm vrs-btn-i" id="vrs-lxp-x" aria-label="닫기" title="닫기">
+					<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-close"></use></svg>
+				</button>
+			</div>
+			<div class="vrs-xp-tabs vrs-lxp-tabs" id="vrs-lxp-tabs" role="tablist" aria-label="도구 종류">
+				<button type="button" role="tab" id="vrs-lt-tab-find" data-lt-tab="find" aria-selected="true" aria-controls="vrs-lxp-find">검색</button>
+				<button type="button" role="tab" id="vrs-lt-tab-bm" data-lt-tab="bm" aria-selected="false" aria-controls="vrs-lxp-bm">북마크</button>
+				<button type="button" role="tab" id="vrs-lt-tab-type" data-lt-tab="type" aria-selected="false" aria-controls="vrs-lxp-type">글꼴</button>
+				<button type="button" role="tab" id="vrs-lt-tab-color" data-lt-tab="color" aria-selected="false" aria-controls="vrs-lxp-color">색</button>
+			</div>
+			<section class="vrs-lxp-pane vrs-xp-pane" id="vrs-lxp-find" data-lt-pane="find" role="tabpanel" aria-labelledby="vrs-lt-tab-find">
+				<div class="vrs-xp-row">
+					<input type="search" id="vrs-lq" class="vrs-xp-in" placeholder="전체 게시글에서 찾기 (제목·본문)" autocomplete="off" aria-label="전체 게시글에서 찾기">
+					<button type="button" class="vrs-btn vrs-btn-sm vrs-xp-primary" id="vrs-lq-go">찾기</button>
+				</div>
+				<p class="vrs-xp-note" id="vrs-lq-cnt" aria-live="polite">낱말을 입력하면 이 게시판 전체 게시글에서 찾아 보여 줍니다.</p>
+				<div class="vrs-lxp-list" id="vrs-lq-list"></div>
+			</section>
+			<section class="vrs-lxp-pane vrs-xp-pane" id="vrs-lxp-bm" data-lt-pane="bm" role="tabpanel" aria-labelledby="vrs-lt-tab-bm" hidden>
+				<p class="vrs-xp-note" id="vrs-lb-note"></p>
+				<div class="vrs-lxp-list" id="vrs-lb-list"></div>
+			</section>
+			<section class="vrs-lxp-pane vrs-xp-pane" id="vrs-lxp-type" data-lt-pane="type" role="tabpanel" aria-labelledby="vrs-lt-tab-type" hidden>
+				<div class="vrs-xp-lbl">글꼴</div><div class="vrs-xp-seg" id="vrs-lt-font" role="group" aria-label="글꼴"></div>
+				<div class="vrs-xp-lbl">줄 간격</div><div class="vrs-xp-seg" id="vrs-lt-lh" role="group" aria-label="줄 간격"></div>
+				<p class="vrs-xp-note">기기에 설치된 글꼴을 씁니다. 없는 글꼴은 비슷한 글꼴로 대신 보입니다. 고른 글꼴·줄 간격은 이 게시판 글의 본문에도 그대로 적용됩니다.</p>
+			</section>
+			<section class="vrs-lxp-pane vrs-xp-pane" id="vrs-lxp-color" data-lt-pane="color" role="tabpanel" aria-labelledby="vrs-lt-tab-color" hidden></section>
+		</div>
+		<!--@end-->
 		<!--@if($vrs_color_ui)-->
 		<!-- 색 설정 — 배경·글자색 (js/viewer.js initReaderColors). 글 화면과 목록 화면이 같은 패널을 쓴다 -->
 		<div class="vrs-ccp" id="vrs-color-panel" role="dialog" aria-label="<!--@if($vrs_has_doc)-->본문 색 설정<!--@else-->배경·글자색 설정<!--@end-->" hidden>
@@ -375,5 +445,62 @@ window.vrsMemoConfig = { api: {$vrs_memo_api_json}, srl: {$vrs_doc_srl}, module_
 		<button type="button" class="vrs-memo-selb" id="vrs-memo-selb">
 		<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-memo"></use></svg><span>메모판에 담기</span>
 		</button>
+		<!-- v1.3.10: 고른 본문을 작은 .txt 파일로 만들어 폰 공유 시트로 AI에게 보낸다 — 스킨 설정 pickle_send=Y 일 때만 출력(기본 출력 안 함), 이름은 pickle_name(기본 'AI') -->
+		<!--@if($vrs_pickle_send)-->
+		<button type="button" class="vrs-memo-selb vrs-memo-selru" id="vrs-memo-selru" title="고른 부분을 {$vrs_pickle_name_html}에게 보내기">
+		<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-share"></use></svg><span>{$vrs_pickle_name_html}에게</span>
+		</button>
+		<!--@end-->
 	</div>
 	<!--@end-->
+
+<!--@if($vrs_fullpage && !$vrs_is_logged)-->
+<!-- v1.3.15 뷰어로 보기(전체 화면) 로그인 팝업(모달) — 상단 바의 [로그인] 버튼(#vrs-loginbtn)이 뷰어 화면 위에 띄운다.
+     라이믹스 회원 로그인(procMemberLogin)으로 보내고, 성공하면 보던 이 화면(success_return_url)으로 돌아온다.
+     비밀번호가 틀려 되돌아오면 오류 문구와 함께 팝업이 다시 열린다(js/login.js). -->
+<div class="vrs-lm" id="vrs-login-modal" role="dialog" aria-modal="true" aria-labelledby="vrs-lm-title" hidden>
+	<div class="vrs-lm-bg" id="vrs-lm-bg"></div>
+	<div class="vrs-lm-box">
+		<div class="vrs-lm-hd">
+			<strong class="vrs-lm-title" id="vrs-lm-title">로그인</strong>
+			<button type="button" class="vrs-btn vrs-btn-sm vrs-btn-i vrs-lm-x" id="vrs-lm-x" aria-label="닫기" title="닫기">
+				<svg width="16" height="16" aria-hidden="true"><use href="#vrs-i-close"></use></svg>
+			</button>
+		</div>
+		<!--@if($XE_VALIDATOR_ID == 'modules/board/skins/mh_viewer' && $XE_VALIDATOR_MESSAGE)-->
+		<p class="vrs-lm-msg" id="vrs-lm-msg" role="alert">{$XE_VALIDATOR_MESSAGE}</p>
+		<!--@end-->
+		<form id="vrs-lm-form" action="{getUrl('')}" method="post">
+			<input type="hidden" name="error_return_url" value="{getUrl('act', '')}" />
+			<input type="hidden" name="act" value="procMemberLogin" />
+			<input type="hidden" name="xe_validator_id" value="modules/board/skins/mh_viewer" />
+			<input type="hidden" name="success_return_url" value="{getUrl('act', '')}" />
+			<div class="vrs-lm-row">
+				<label class="vrs-lm-l" for="vrs-lm-uid">이메일 주소</label>
+				<input class="vrs-lm-in" type="email" name="user_id" id="vrs-lm-uid" required placeholder="이메일 주소" autocomplete="username" />
+			</div>
+			<div class="vrs-lm-row">
+				<label class="vrs-lm-l" for="vrs-lm-upw">비밀번호</label>
+				<input class="vrs-lm-in" type="password" name="password" id="vrs-lm-upw" required placeholder="비밀번호" autocomplete="current-password" />
+			</div>
+			<label class="vrs-lm-keep" for="vrs-lm-keep">
+				<input type="checkbox" name="keep_signed" id="vrs-lm-keep" value="Y" /> 로그인 유지
+			</label>
+			<button type="submit" class="vrs-lm-sub" id="vrs-lm-sub">로그인</button>
+		</form>
+		<div class="vrs-lm-links">
+			<a href="/member/dispMemberFindAccount">아이디·비밀번호 찾기</a>
+			<span aria-hidden="true">·</span>
+			<a href="/member/signup">회원가입</a>
+		</div>
+		<div class="vrs-lm-sns">
+			<p class="vrs-lm-sns-t">간편 로그인</p>
+			<div class="vrs-lm-snsb">
+				<a class="vrs-lm-kakao" href="/zzan_snslogin/dispZzan_snsloginConnectSns?service=kakao">카카오</a>
+				<a class="vrs-lm-naver" href="/zzan_snslogin/dispZzan_snsloginConnectSns?service=naver">네이버</a>
+				<a class="vrs-lm-google" href="/zzan_snslogin/dispZzan_snsloginConnectSns?service=google">구글</a>
+			</div>
+		</div>
+	</div>
+</div>
+<!--@end-->

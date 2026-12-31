@@ -8,6 +8,8 @@
  *  · 테마: 라이믹스 코어의 다크모드(body.color_scheme_dark, 쿠키 rx_color_scheme)를
  *    따라가고, Oday_horizon 레이아웃의 :root[color-theme] 속성도 함께 맞춘다.
  *  · 아이콘: CSS 배경이미지 없이 인라인 SVG(currentColor)만 쓴다.
+ *  · v1.3.8: 저장된 읽은 자리가 끝(99% 이상, FINISHED_R)이면 이어 읽지 않고 글 맨 위(첫 화면·첫 쪽)에서 시작한다.
+ *  · v1.3.11: 로그인 회원의 '최근 읽은 글'도 서버(resume.php act=recent)에 저장해 PC·모바일이 같은 글로 이어 본다.
  */
 (function (window, document) {
 	'use strict';
@@ -326,8 +328,9 @@
 	/* ------------------------------------------------------------------
 	   최근 읽은 글 — 게시판별로 마지막에 연 글을 이 브라우저(localStorage)에 남긴다.
 	     vrs:recent = { v: 1, items: { <mid>: { mid, moduleSrl, srl, title, url, at } } }
-	   사용자 기기 안에만 남으며 서버로 보내지 않는다. 목록에 들어오면
-	   이 게시판(mid·module_srl)의 최근 글로 이어가는 팝업을 띄운다(initRecentPopup).
+	   v1.3.11: 로그인 회원(이어 읽기 + 서버 저장)은 서버(resume.php act=recent)에도 남겨
+	   다른 기기(PC↔모바일)가 같은 글로 이어진다. 비회원·서버 저장 꺼짐이면 localStorage 만 쓴다.
+	   목록에 들어오면 이 게시판(mid·module_srl)의 최근 글로 이어가는 팝업을 띄운다(initRecentPopup).
 	   ------------------------------------------------------------------ */
 	var Recent = (function () {
 		var KEY = 'vrs:recent';
@@ -381,7 +384,45 @@
 			write(o);
 		}
 
-		return { load: load, save: save, touch: touch };
+		/* v1.3.11: 서버 동기화 — 이어 읽기 + 서버 저장이 켜진 로그인 회원만 */
+		function serverEnabled() {
+			return cfg.resume && cfg.resumeServer && cfg.loggedIn && !!cfg.api;
+		}
+
+		/* 최근 읽은 글을 서버에 남긴다. isTouch=글을 떠날 때의 시각 갱신(같은 글일 때만 서버가 바꾼다) */
+		function post(mid, srl, isTouch) {
+			if (!serverEnabled() || !mid || !srl) return;
+			var body = JSON.stringify({ action: 'recent', mid: mid, srl: parseInt(srl, 10) || 0, touch: isTouch ? 1 : 0 });
+			var token = csrfToken();
+			if (navigator.sendBeacon) {
+				var blob = new Blob([body], { type: 'application/json' });
+				var beaconUrl = cfg.api + (token ? ((cfg.api.indexOf('?') < 0 ? '?' : '&') + '_rx_csrf_token=' + encodeURIComponent(token)) : '');
+				if (navigator.sendBeacon(beaconUrl, blob)) return;
+			}
+			request(cfg.api, { method: 'POST', body: body, headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token } }).catch(function () {});
+		}
+
+		/* 이 게시판의 서버 최근 기록(로컬 저장 모양과 같게 돌려준다). 없거나 실패하면 null */
+		function fetchBoard(mid, moduleSrl) {
+			if (!serverEnabled() || !mid) return Promise.resolve(null);
+			return request(cfg.api + '?act=recent&mid=' + encodeURIComponent(mid) + '&msrl=' + encodeURIComponent(moduleSrl || 0))
+				.then(function (res) { return res.json(); })
+				.then(function (json) {
+					var rec = json && json.ok && json.recent ? json.recent : null;
+					if (!rec || !rec.srl || !rec.url) return null;
+					return {
+						mid: mid,
+						moduleSrl: String(moduleSrl || rec.moduleSrl || ''),
+						srl: String(rec.srl),
+						title: rec.title || '제목 없는 글',
+						url: rec.url,
+						at: parseInt(rec.at, 10) || 0
+					};
+				})
+				.catch(function () { return null; });
+		}
+
+		return { load: load, save: save, touch: touch, serverEnabled: serverEnabled, post: post, fetchBoard: fetchBoard };
 	})();
 
 	/* 글 화면을 열 때마다 이 게시판의 최근 읽은 글로 기록한다 */
@@ -405,8 +446,9 @@
 			at: Date.now()
 		};
 		Recent.save(rec);
+		Recent.post(cfg.mid, srl, false);
 
-		function bump() { Recent.touch(cfg.mid, cfg.moduleSrl, srl); }
+		function bump() { Recent.touch(cfg.mid, cfg.moduleSrl, srl); Recent.post(cfg.mid, srl, true); }
 		window.addEventListener('pagehide', bump);
 		document.addEventListener('visibilitychange', function () {
 			if (document.visibilityState === 'hidden') bump();
@@ -543,18 +585,36 @@
 			}, 380);
 		}
 
+		function paint(rec) {
+			var when = whenLabel(rec.at);
+			if (titleEl) titleEl.textContent = rec.title || '제목 없는 글';
+			if (whenEl) whenEl.textContent = when ? ('마지막으로 본 때 · ' + when) : '마지막으로 읽던 글';
+			goEl.setAttribute('href', safeHref(rec.url, rec));
+		}
+
 		/* 최근 기록을 읽어 팝업 내용을 채운다. 띄울 것이 없으면 false */
 		function maybeShow() {
 			if (isOpen) return true;
 			if (dismissed()) return false;
 			var rec = Recent.load(cfg.mid, cfg.moduleSrl);
 			if (!rec) return false;
-			var when = whenLabel(rec.at);
-			if (titleEl) titleEl.textContent = rec.title || '제목 없는 글';
-			if (whenEl) whenEl.textContent = when ? ('마지막으로 본 때 · ' + when) : '마지막으로 읽던 글';
-			goEl.setAttribute('href', safeHref(rec.url, rec));
+			paint(rec);
 			scheduleOpen();
 			return true;
+		}
+
+		/* v1.3.11: 서버의 이 게시판 최근 글이 로컬 기록보다 최신이면 그것으로 바꾼다(로컬도 갱신) */
+		function checkServer() {
+			if (!Recent.serverEnabled()) return;
+			Recent.fetchBoard(cfg.mid, cfg.moduleSrl).then(function (remote) {
+				if (!remote) return;
+				var local = Recent.load(cfg.mid, cfg.moduleSrl);
+				if (local && (parseInt(local.at, 10) || 0) >= remote.at) return;
+				Recent.save(remote);
+				if (dismissed()) return;
+				paint(remote);
+				if (!shownOnce) scheduleOpen();
+			});
 		}
 
 		modal.addEventListener('click', function (e) {
@@ -572,6 +632,7 @@
 		});
 
 		maybeShow();
+		checkServer();
 	}
 
 	/* ------------------------------------------------------------------
@@ -1469,6 +1530,15 @@
 			return Math.max(1, Math.min(99, Math.round(r * 100)));
 		}
 
+		/* v1.3.8: 저장 위치의 비율이 이 값 이상이면 '끝까지 읽음'으로 본다(진행률 99% 표시와 같은 기준).
+		   이 자리에서 다시 열면 이어 읽지 않고 글 맨 위(스크롤) / 첫 쪽(책 넘김)에서 시작한다. */
+		var FINISHED_R = 0.99;
+		function isFinished(pos) {
+			if (!pos) return false;
+			var r = typeof pos.r === 'number' ? pos.r : (pos.t ? pos.p / pos.t : 0);
+			return r >= FINISHED_R;
+		}
+
 		function goTo(pos, flash) {
 			if (!paras.length || !pos) return;
 			var idx = Math.max(0, Math.min(paras.length - 1, parseInt(pos.p, 10) || 0));
@@ -2054,6 +2124,8 @@
 				if (!el) return '';
 				var clone = el.cloneNode(true);
 				$$('.vrs-line-cmt', clone).forEach(function (c) { c.parentNode.removeChild(c); });
+				/* v1.3.12: 카드의 회차 번호 배지(.vrs-card-no)는 서랍 제목에 넣지 않는다(첫 쪽 서랍과 같은 모양) */
+				$$('.vrs-card-no', clone).forEach(function (c) { c.parentNode.removeChild(c); });
 				return (clone.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
 			}
 
@@ -2074,6 +2146,14 @@
 					dot.setAttribute('aria-hidden', 'true');
 					t.appendChild(dot);
 				}
+				/* v1.3.12: 관리자 전용(PRIVATE) 글은 목록 카드의 자물쇠(.vrs-card-lk)를 서랍 항목에도 그대로 단다 */
+				if (li.querySelector('.vrs-card-lk')) {
+					var lk = document.createElement('span');
+					lk.className = 'vrs-drawer-lk';
+					lk.setAttribute('aria-hidden', 'true');
+					lk.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" style="display:inline-block;vertical-align:-2px;margin-right:4px;color:var(--vrs-lock)" aria-hidden="true"><use href="#vrs-i-lock"></use></svg>';
+					t.appendChild(lk);
+				}
 				t.appendChild(document.createTextNode(drawerTitle(li)));
 				link.appendChild(t);
 				if (cfg.listProgress === 'Y') {
@@ -2092,7 +2172,8 @@
 				if (paging || !window.fetch || !window.DOMParser) return;
 				paging = true;
 				if (pagerBox) pagerBox.setAttribute('aria-busy', 'true');
-				window.fetch(href, { credentials: 'same-origin' })
+				/* v1.3.12: 서랍 쪽 이동 — 이 헤더가 있으면 관리자에 한해 서버(list.html)가 PRIVATE 글까지 넣어 그 쪽을 그린다 */
+				window.fetch(href, { credentials: 'same-origin', headers: { 'X-Vrs-Drawer': '1' } })
 					.then(function (res) {
 						if (!res.ok) throw new Error('http ' + res.status);
 						return res.text();
@@ -2144,6 +2225,9 @@
 				saved = pos;
 				if (memoFocus) return;
 				if (!pos || (pos.p || 0) <= 0) return;
+				/* v1.3.8: 끝(99% 이상)까지 읽은 자리면 이어 읽지 않고 첫 화면에서 시작한다 — 안내도 띄우지 않고,
+				   saved 도 이어 읽기용으로 두지 않는다. memoFocus 는 위에서 이미 우선 처리했다. */
+				if (isFinished(pos)) { saved = null; return; }
 				showResume(pos);
 				/* 책 넘김으로 열렸다면 조판 뒤에 자리를 잡는다 */
 				if (mode === 'book') {
@@ -3036,7 +3120,7 @@
 			if (panel.hidden) return;
 			var t = e.target;
 			if (panel.contains(t) || (btn && btn.contains(t))) return;
-			if (t && t.closest && (t.closest('#vrs-xp') || t.closest('#vrs-x-tg'))) return;	/* 읽기 도구 패널 안 탭 전환과 [도구] 버튼으로 열 때는 닫지 않는다 */
+			if (t && t.closest && (t.closest('#vrs-xp') || t.closest('#vrs-x-tg') || t.closest('#vrs-lxp') || t.closest('#vrs-lt-tg'))) return;	/* 읽기 도구 패널 안 탭 전환과 [도구] 버튼으로 열 때는 닫지 않는다 */
 			setOpen(false);
 		});
 		document.addEventListener('keydown', function (e) {
@@ -3087,6 +3171,72 @@
 		});
 	}
 
+	/* v1.3.23: 글 하단 공유의 [AI에게] — 글 전체를 작은 .txt 파일로 만들어 휴대폰 공유 시트로 AI 앱에 보낸다.
+	   PC·미지원 환경에서는 같은 글을 클립보드에 복사한다. */
+	function isTouchShareUI() {
+		try {
+			return ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+		} catch (e) { return false; }
+	}
+	function articleShareText(url) {
+		var boardEl = document.querySelector('.vrs-brand-tx');
+		var board = boardEl ? String(boardEl.textContent || '').replace(/[\s\u00a0]+/g, ' ').trim() : '';
+		var titleEl = document.querySelector('.vrs-article-t');
+		var title = titleEl ? String(titleEl.textContent || '').replace(/[\s\u00a0]+/g, ' ').trim() : String(document.title || '').trim();
+		var bodyEl = document.getElementById('vrs-body');
+		var plain = '';
+		if (bodyEl) {
+			var clone = bodyEl.cloneNode(true);
+			var junk = clone.querySelectorAll('script, style, noscript, template, [hidden], .vrs-memo-sel, .view_copy, .view_copy_share_wrap');
+			for (var i = 0; i < junk.length; i++) { if (junk[i].parentNode) junk[i].parentNode.removeChild(junk[i]); }
+			var brs = clone.querySelectorAll('br');
+			for (var j = 0; j < brs.length; j++) {
+				brs[j].parentNode.replaceChild(document.createTextNode('\n'), brs[j]);
+			}
+			var blocks = clone.querySelectorAll('p, div, li, h1, h2, h3, h4, h5, h6, blockquote, tr');
+			for (var k = 0; k < blocks.length; k++) {
+				blocks[k].appendChild(document.createTextNode('\n'));
+			}
+			plain = String(clone.textContent || '').replace(/\r/g, '').replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+		}
+		var head = '';
+		if (board) head += '[' + board + '] ';
+		if (title) head += title;
+		return (head ? head + '\n' : '') + url + (plain ? '\n\n' + plain : '') + '\n';
+	}
+	function shareArticleWithAi(btn) {
+		var name = btn.getAttribute('data-ai-name') || 'AI';
+		var url = btn.getAttribute('data-url') || (location.origin + location.pathname);
+		var text = articleShareText(url);
+		var art = document.getElementById('vrs-article');
+		var srl = (art && art.getAttribute('data-doc-srl')) || '';
+		var safe = name.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '') || 'AI';
+		var fn = safe + (srl ? '-' + srl : '') + '.txt';
+		var okMsg = '글 전체를 복사했어요 — ' + name + ' 채팅에 붙여넣으면 돼요';
+		var failMsg = '복사하지 못했습니다. 본문을 길게 눌러 복사해 주세요.';
+		var file = null;
+		try { file = new File([text], fn, { type: 'text/plain' }); } catch (e) { file = null; }
+		if (file && isTouchShareUI() && navigator.share && navigator.canShare) {
+			var can = false;
+			try { can = navigator.canShare({ files: [file] }); } catch (e2) { can = false; }
+			if (can) {
+				try {
+					var p = navigator.share({ files: [file], title: name + '에게' });
+					if (p && p.then) {
+						p.then(function () {}, function (err) {
+							if (err && err.name === 'AbortError') return;
+							copyText(text).then(function () { lastPageToast(okMsg); }).catch(function () { lastPageToast(failMsg); });
+						});
+					}
+					return;
+				} catch (e3) {
+					if (e3 && e3.name === 'AbortError') return;
+				}
+			}
+		}
+		copyText(text).then(function () { lastPageToast(okMsg); }).catch(function () { lastPageToast(failMsg); });
+	}
+
 	/* v0.3.3: 게시물관리(dispDocumentManageDocument)는 스케치북처럼 별도 팝업 창으로 연다.
 	   클릭(사용자 제스처) 안에서 window.open 을 부르고, 팝업이 차단돼 null 이면 링크의 target=_blank(새 탭)로 넘긴다.
 	   v0.3.3: 세로는 화면의 사용 가능한 높이(availHeight)에 맞춰 최대 1400px까지 키우고(이전 800px 상한 제거),
@@ -3116,6 +3266,12 @@
 		app.addEventListener('click', function (e) {
 			var t = e.target;
 			if (!t || !t.closest) return;
+			var ai = t.closest('[data-vrs-share-ai]');
+			if (ai && app.contains(ai)) {
+				e.preventDefault();
+				shareArticleWithAi(ai);
+				return;
+			}
 			var mp = t.closest('[data-vrs-manage-pop]');
 			if (mp && app.contains(mp)) {
 				if (openManagePopup(mp.href)) { e.preventDefault(); }

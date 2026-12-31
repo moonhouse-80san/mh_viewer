@@ -15,22 +15,38 @@
      [지금 부분만 수정] 또는 [전체 수정]을 고른다(v1.1.1).
    · v1.1.1: 수정글을 비우고 [지우기]를 체크하면 원문을 빈칸으로 지운다(edit=""). 반영한 메모는
      [반영한 메모 자동 삭제](기본 켜짐, localStorage vrs:memo_autodel)로 지우거나 남긴다.
-     [↩ 직전 수정 되돌리기]는 메모판이 본문을 고치기 직전 상태(memo.php 가 남긴 prev 스냅샷)로
-     되돌리고, 자동 삭제했던 메모는 localStorage(vrs:memo_undo:<srl>)에서 다시 넣는다.
+     [↩ 직전 수정 되돌리기]는 메모판이 본문을 고치기 직전 상태(memo.php 가 남긴 prev 스냅샷)로 되돌린다.
+     v1.3.16: 자동 삭제한 메모는 되돌리기로 다시 살리지 않는다(삭제한 메모는 삭제된 채 둔다).
      원문에 줄바꿈이 있으면 <br>·문단 경계를 가로지르는 여러 줄도 찾는다(v0.2.37).
      원문에 줄바꿈이 빠졌어도 <br>·문단 경계를 가로질러 이어 붙인 글자와 같으면 찾는다(v0.2.39).
    · 선택 글은 rangeToText() 로 <br>·문단 경계를 줄바꿈(\n)으로 살려 가져온다(v0.2.39 — Range.toString() 은
      텍스트 노드만 이어 붙여 여러 줄을 끌어 고르면 "…있었다.벽에는…" 처럼 줄바꿈이 사라졌다).
    · 항목 글자는 반드시 textContent / textarea.value 로만 다룬다
+   · v1.3.1: 모바일 시트(≤1099px)에서 메모의 원문·수정글을 고치고 포커스가 빠지면 저장이 끝난 뒤 메모판을 닫는다.
+     [게시글에 반영]을 마쳤을 때도 닫아 두어 새로고침 뒤에 다시 열리지 않는다(넓은 화면은 그대로).
+     키보드가 올라오면 visualViewport 로 시트를 키보드 위로 올리고 높이를 보이는 영역에 맞춘다(최하단이 키보드에 가리지 않게).
    · v1.1.2: [노트] — 게시판 공통 노트(어느 회차를 열어도 같은 게시판 노트, memo.php notes_get/notes_save).
      · 패널의 [노트] 와 [백업] 은 서로 배타적으로 열린다. 노트를 열면 수정 메모 목록·하단 반영 푸터를 숨긴다.
      · 노트마다 번호(no, #1 #2 …)가 있고 [＋ 새 노트] 는 next_no(마지막 번호+1)를 새로 받는다. 번호 배지로 직접 고칠 수도 있다.
      · 목록은 번호 내림차순(큰 번호 = 새 노트가 맨 위). 입력이 0.9초 멈추거나 blur 되면 notes_save 로 자동 저장한다.
-     · 노트는 [게시글에 반영]·자동 삭제·되돌리기와 완전히 분리돼 있다(items 와 notes 를 섞지 않는다). */
+     · 노트는 [게시글에 반영]·자동 삭제·되돌리기와 완전히 분리돼 있다(items 와 notes 를 섞지 않는다).
+   · v1.3.7: 메모 카드 수정글 줄 [지우기] 오른쪽에 [같이 채우기] 체크박스(사용자 전역 설정, localStorage vrs:memo_add_same, 기본 켜짐).
+     켜져 있으면 [메모판에 담기] 때 원문(t)과 수정글(edit)에 같은 글을 함께 채우고(꺼져 있으면 원문만),
+     [게시글에 반영]을 마치면 화면 폭과 상관없이 메모판을 닫는다(모바일 시트 전용이던 것을 데스크톱까지).
+   · v1.3.9: 본문을 고르면 뜨는 막대에 [루에게] 버튼을 더한다 — 고른 글을 작은 .txt 파일로 만들어
+     폰 공유 시트로 루(AI 앱)에게 보낸다(Pickle 은 공유 시트로 파일만 받는다).
+     휴대폰에서 navigator.canShare({files}) 가 참일 때만 공유하고, PC·미지원 환경은 같은 글을 클립보드에 복사해 안내한다.
+   · v1.3.10: 버튼 이름을 [AI에게]로 바꾸고 스킨 설정 pickle_send 가 Y 일 때만 버튼을 출력·동작한다(기본 출력 안 함).
+     이름은 스킨 설정 pickle_name(비면 'AI') — 버튼·파일 이름·복사 안내 문구에 쓴다.
+   · v1.3.17: 메모 카드를 지우면(휴지통·확인 뒤 저장 완료) 메모판을 닫는다.
+   · v1.3.18: [직전 수정 되돌리기]·[백업 복원]이 끝나면 새로고침 전에 메모판을 닫아 둔다(새로고침 뒤에도 다시 열리지 않게). */
 (function (window, document) {
 	'use strict';
 
 	var cfg = window.vrsMemoConfig || {};
+	/* v1.3.10: [AI에게] 버튼은 스킨 설정 pickle_send=Y 일 때만 동작한다(기본 출력 안 함). 이름은 pickle_name(비면 'AI') */
+	var pickleSend = !!cfg.pickleSend;
+	var pickleName = (cfg.pickleName && String(cfg.pickleName).replace(/\s+/g, ' ').trim()) || 'AI';
 	/* v1.2.9: 목록 화면(글 번호 없음, list=true)에서는 게시판 공통 노트만 연다 — api 와 게시판 번호(module_srl)가 있으면 시작한다 */
 	if (!cfg.api || !(Number(cfg.srl) > 0 || (cfg.list && Number(cfg.module_srl) > 0))) return;
 
@@ -82,6 +98,7 @@
 		var xBtn = el('vrs-memo-x');
 		var selWrap = el('vrs-memo-sel');
 		var selBtn = el('vrs-memo-selb');
+		var selRuBtn = el('vrs-memo-selru');   /* v1.3.9: [루에게] → v1.3.10: [AI에게] (pickle_send=Y 일 때만 출력) */
 		var body = el('vrs-body');
 		var hd = el('vrs-hd');
 		var app = el('vrs-app') || document.body;
@@ -98,7 +115,8 @@
 		var bkBoxEl = el('vrs-memo-bk');
 
 		/* v1.2.10: 메모판 열림 상태는 게시판별 키(vrs:memo_open:<mid>, mid 없으면 srl<module_srl>, 없으면 default).
-		   자동 삭제(vrs:memo_autodel)는 편집 동작 설정이라 공통, 되돌리기(vrs:memo_undo:<srl>)는 글 번호별 그대로 */
+		   자동 삭제(vrs:memo_autodel)는 편집 동작 설정이라 공통.
+		   v1.3.16: 예전 되돌리기용 메모 기억(vrs:memo_undo:<srl>)은 쓰지 않고 시작할 때 지운다 */
 		function boardBid() {
 			var ds = app.dataset || {};
 			var m = String(ds.mid || '').replace(/[^A-Za-z0-9_-]/g, '');
@@ -108,6 +126,7 @@
 		}
 		var KEY_OPEN = 'vrs:memo_open:' + boardBid();
 		var KEY_AUTODEL = 'vrs:memo_autodel';
+		var KEY_ADDSAME = 'vrs:memo_add_same';   /* v1.3.7: [메모판에 담기] 때 원문·수정글 함께 채우기(전역, 기본 켜짐) */
 		var KEY_UNDO = 'vrs:memo_undo:';
 		var MAX_ITEMS = 100;
 		var MAX_CHARS = 10000;
@@ -134,12 +153,27 @@
 		var selTimer = 0, scrollRaf = 0;
 		var selEventsOn = false;
 		var suppressCopy = false;   /* [메모판에 담기] 가 스스로 낸 copy 이벤트(클립보드 복사)를 onCopy 가 무시하게 */
+		/* v1.3.1: 모바일 시트(≤1099px)에서 메모 수정글 편집을 마치면(포커스가 빠지고 저장 완료) 메모판을 닫는다 */
+		var lastDown = { t: 0, inPanel: false, toggle: false };   /* 마지막 누름(pointerdown/touchstart)이 메모판 안/토글 버튼이었는지 */
+		var swallowClickUntil = 0;   /* 바깥을 눌러 닫은 그 한 번의 탭이 본문(책 넘김·링크)을 누르지 않게 */
 
 		/* v1.1.1: 반영한 메모 자동 삭제(기본 켜짐) · 직전 수정 되돌리기 */
 		var autoDel = true;
 		var canUndo = false, undoAt = 0, undoBusy = false;
 		var undoBtn = null;
 		try { if (window.localStorage.getItem(KEY_AUTODEL) === '0') autoDel = false; } catch (e) {}
+		/* v1.3.7: 담기 때 원문과 수정글에 같은 글을 함께 채울지 — 사용자 전역 설정(localStorage vrs:memo_add_same), 기본 켜짐('1') */
+		var addSame = true;
+		try { if (window.localStorage.getItem(KEY_ADDSAME) === '0') addSame = false; } catch (e) {}
+		/* v1.3.16: 예전 버전이 남긴 되돌리기용 메모 기억(vrs:memo_undo:*)은 더 쓰지 않으므로 지운다 */
+		try {
+			var lsKeys = [];
+			for (var kk = 0; kk < window.localStorage.length; kk++) {
+				var kname = window.localStorage.key(kk);
+				if (kname && kname.indexOf(KEY_UNDO) === 0) lsKeys.push(kname);
+			}
+			lsKeys.forEach(function (kname) { try { window.localStorage.removeItem(kname); } catch (e) {} });
+		} catch (e) {}
 
 		/* ------------------------------------------------------------ 상태 표시 */
 		function setStatus(text, cls) {
@@ -569,7 +603,10 @@
 		function grow(ta) {
 			if (!ta) return;
 			ta.style.height = 'auto';
-			var max = Math.round((window.innerHeight || 700) * 0.4);
+			/* v1.3.1: 키보드가 올라오면 visualViewport 가 줄어든다 — 그 보이는 높이를 기준으로 최대 높이를 잡는다 */
+			var vh = window.innerHeight || 700;
+			if (window.visualViewport && window.visualViewport.height) vh = Math.min(vh, window.visualViewport.height);
+			var max = Math.round(vh * 0.4);
 			var h = Math.max(ta.scrollHeight + 2, 44);
 			ta.style.height = Math.min(h, max) + 'px';
 		}
@@ -577,6 +614,83 @@
 			if (panel.hidden) return;
 			var taps = listEl.querySelectorAll('.vrs-memo-ta');
 			for (var i = 0; i < taps.length; i++) grow(taps[i]);
+		}
+
+		/* ------------------------------------------------------------ 모바일 수정 마침 닫기 · 키보드 위로 올리기 (v1.3.1)
+		   · 모바일 시트(≤1099px)에서는 메모의 원문/수정글을 고친 뒤 입력칸 밖을 누르거나 키보드를 닫아
+		     포커스가 빠지면, 저장이 끝난 뒤 메모판을 닫아 본문을 가리지 않게 한다.
+		     메모판 안의 버튼·다른 입력칸을 누른 blur([게시글에 반영] 등)는 닫지 않는다. 넓은 화면은 그대로 둔다.
+		   · 키보드가 올라오면 고정 시트(bottom:0)의 최하단이 키보드 뒤로 숨는다. visualViewport 로 키보드 높이를 재
+		     시트를 키보드 위로 올리고(--vrs-memo-kb) 높이를 보이는 영역 안에 맞춘다(--vrs-memo-vv). */
+		function isSheetLayout() {
+			try { if (window.matchMedia) return window.matchMedia('(max-width: 1099px)').matches; } catch (e) {}
+			return (window.innerWidth || 0) <= 1099;
+		}
+
+		function markDown(e) {
+			var t = e && e.target;
+			lastDown.t = Date.now();
+			lastDown.inPanel = !!(t && panel && panel.contains(t));
+			lastDown.toggle = !!(t && t.closest && t.closest('#vrs-memo-tg'));
+		}
+
+		function onMemoFieldBlur(ta, e) {
+			var edited = !!ta._vrsEdited;
+			ta._vrsEdited = false;
+			if (!edited || !open || !isSheetLayout()) return;
+			var rt = e && e.relatedTarget;
+			if (rt && ((panel && panel.contains(rt)) || (rt.closest && rt.closest('#vrs-memo-tg')))) return;   /* 다른 입력칸·토글 버튼으로 옮겨 간 것 */
+			var down = { t: lastDown.t, inPanel: lastDown.inPanel, toggle: lastDown.toggle };
+			lastDown.t = 0;
+			var recent = down.t > 0 && (Date.now() - down.t) < 600;
+			if (recent && (down.inPanel || down.toggle)) return;   /* 메모판 안 버튼·토글 버튼을 누른 것 */
+			if (recent) swallowClickUntil = Date.now() + 700;   /* 바깥을 누른 한 번의 탭은 닫기에만 쓴다 */
+			whenSaved(function (ok) {
+				if (ok && open) setOpen(false, true);
+			});
+		}
+
+		function vvMetrics() {
+			var vv = window.visualViewport;
+			var innerH = window.innerHeight || 0;
+			if (!vv || !vv.height) return { kb: 0, vh: innerH };
+			if (Math.abs((vv.scale || 1) - 1) > 0.01) return { kb: 0, vh: innerH };   /* 손가락 확대로 줄어든 것은 키보드가 아니다 */
+			var kb = Math.round(innerH - vv.height - (vv.offsetTop || 0));
+			if (kb < 60) return { kb: 0, vh: innerH };
+			return { kb: kb, vh: Math.round(vv.height) };
+		}
+
+		function revealActiveInPanel() {
+			var ae = document.activeElement;
+			if (!ae || !panel.contains(ae) || !ae.closest) return;
+			var sc = ae.closest('.vrs-memo-notes-list, .vrs-memo-list, .vrs-memo-ap-list');
+			if (!sc) return;
+			window.requestAnimationFrame(function () {
+				if (!panel.contains(ae)) return;
+				var cr = sc.getBoundingClientRect(), er = ae.getBoundingClientRect();
+				var pad = 10;
+				if (er.bottom > cr.bottom - pad) sc.scrollTop += (er.bottom - cr.bottom) + pad + 4;
+				else if (er.top < cr.top + pad) sc.scrollTop -= (cr.top + pad) - er.top;
+			});
+		}
+
+		function syncViewport() {
+			var m = vvMetrics();
+			var rootEl = document.documentElement;
+			if (m.kb > 0) {
+				rootEl.style.setProperty('--vrs-memo-kb', m.kb + 'px');
+				rootEl.style.setProperty('--vrs-memo-vv', m.vh + 'px');
+				rootEl.classList.add('vrs-memo-kb');
+			} else {
+				rootEl.style.removeProperty('--vrs-memo-kb');
+				rootEl.style.removeProperty('--vrs-memo-vv');
+				rootEl.classList.remove('vrs-memo-kb');
+			}
+			if (open) {
+				growNotesAll();
+				growAll();
+				revealActiveInPanel();
+			}
 		}
 
 		function mkAct(act, label, iconId, isDel) {
@@ -625,20 +739,28 @@
 		/* v0.2.37: [메모판에 담기] 는 고른 글을 클립보드에도 같이 복사한다.
 		   fallbackCopy 의 execCommand('copy') 가 일으키는 copy 이벤트로 메모가 두 번 담기지 않도록,
 		   suppressCopy 가 켜져 있는 동안의 copy 이벤트(onCopy)는 무시한다. */
-		function copyForSelection(text) {
+		function copyForSelection(text, done) {
 			if (!text) return;
 			suppressCopy = true;
-			var release = function () { suppressCopy = false; };
+			var release = function (ok) { suppressCopy = false; if (done) { try { done(ok); } catch (e) {} } };
 			try {
 				if (navigator.clipboard && navigator.clipboard.writeText) {
 					navigator.clipboard.writeText(text).then(
-						function () { release(); },
-						function () { try { fallbackCopy(text); } finally { release(); } }
+						function () { release(true); },
+						function () { var ok = false; try { ok = fallbackCopy(text); } finally { release(ok); } }
 					);
 					return;
 				}
 			} catch (e) {}
-			try { fallbackCopy(text); } finally { release(); }
+			var ok = false;
+			try { ok = fallbackCopy(text); } finally { release(ok); }
+		}
+
+		/* v1.3.7: 모든 카드의 [같이 채우기] 체크 상태를 전역 설정 addSame 에 맞춘다 */
+		function syncAddSame() {
+			if (!listEl) return;
+			var bs = listEl.querySelectorAll('.vrs-memo-samechk');
+			for (var i = 0; i < bs.length; i++) bs[i].checked = addSame;
 		}
 
 		function card(it) {
@@ -687,11 +809,14 @@
 			ta.addEventListener('input', function () {
 				it.t = ta.value;
 				it.fresh = false;
+				ta._vrsEdited = true;
+				lastDown.t = 0;
 				grow(ta);
 				closeApplyBox();
 				scheduleSave();
 			});
-			ta.addEventListener('blur', function () { flushSave(); });
+			ta.addEventListener('focus', function () { lastDown.t = 0; });
+			ta.addEventListener('blur', function (e) { flushSave(); onMemoFieldBlur(ta, e); });
 
 			/* 수정글 — v1.1.1: [지우기] 를 체크하면 수정글을 비워 원문을 지운다(빈 문자열로 치환) */
 			var lbrow = document.createElement('div');
@@ -712,6 +837,26 @@
 			dc.appendChild(dct);
 			lbrow.appendChild(lb2);
 			lbrow.appendChild(dc);
+			/* v1.3.7: [같이 채우기] — 켜면 [메모판에 담기] 때 원문과 수정글에 같은 글을 함께 채운다.
+			   사용자 전역 설정이라 메모 항목(it)에는 저장하지 않고 모든 카드가 같은 상태를 보여 준다. */
+			var sc = document.createElement('label');
+			sc.className = 'vrs-memo-same';
+			sc.setAttribute('title', '켜면 [메모판에 담기]를 누를 때 원문과 수정글에 같은 글을 함께 채웁니다');
+			var scb = document.createElement('input');
+			scb.type = 'checkbox';
+			scb.className = 'vrs-memo-samechk';
+			scb.checked = addSame;
+			scb.addEventListener('change', function () {
+				addSame = !!scb.checked;
+				try { window.localStorage.setItem(KEY_ADDSAME, addSame ? '1' : '0'); } catch (e) {}
+				syncAddSame();
+				toast(addSame ? '담을 때 원문과 수정글을 함께 채웁니다' : '담을 때 원문만 채웁니다');
+			});
+			var sct = document.createElement('span');
+			sct.textContent = '같이 채우기';
+			sc.appendChild(scb);
+			sc.appendChild(sct);
+			lbrow.appendChild(sc);
 			var ea = document.createElement('textarea');
 			ea.className = 'vrs-memo-ta vrs-memo-edit';
 			ea.setAttribute('rows', '2');
@@ -738,11 +883,14 @@
 				if (it.del) { it.del = false; dcb.checked = false; ea.disabled = false; }
 				it.edit = ea.value;
 				it.fresh = false;
+				ea._vrsEdited = true;
+				lastDown.t = 0;
 				grow(ea);
 				closeApplyBox();
 				scheduleSave();
 			});
-			ea.addEventListener('blur', function () { flushSave(); });
+			ea.addEventListener('focus', function () { lastDown.t = 0; });
+			ea.addEventListener('blur', function (e) { flushSave(); onMemoFieldBlur(ea, e); });
 
 			wrap.appendChild(lb1);
 			wrap.appendChild(ta);
@@ -854,7 +1002,9 @@
 				if (opts.toast) toast('이미 메모판에 담겨 있습니다');
 				return false;
 			}
-			var res = addItem({ t: cap.text, loc: cap.loc });
+			/* v1.3.7: [같이 채우기] 가 켜져 있으면 수정글(edit)에도 원문과 같은 글을 함께 채운다 — 꺼져 있으면 원문만 */
+			var tx = String(cap.text).replace(/\u00a0/g, ' ').trim();
+			var res = addItem({ t: cap.text, edit: (addSame ? tx : ''), loc: cap.loc });
 			if (!res) return false;
 			if (listEl) listEl.scrollTop = 0;
 			if (open) {
@@ -883,6 +1033,8 @@
 			updateApplyBtn();
 			dirty = true;
 			scheduleSave(0);
+			/* v1.3.17: 메모를 지우고 저장이 끝나면 메모판을 닫는다 */
+			whenSaved(function (ok) { if (ok && open) setOpen(false, true); });
 		}
 
 		/* ------------------------------------------------------------ 게시글에 반영 (v0.2.34)
@@ -1369,60 +1521,6 @@
 			window.setTimeout(function () { try { window.location.reload(); } catch (e) {} }, typeof delay === 'number' ? delay : 1200);
 		}
 
-		/* 자동 삭제한 메모를 되돌리기에 대비해 잠시 기억 (localStorage vrs:memo_undo:<srl>) */
-		function storeUndoSnapshot(removed) {
-			if (!removed || !removed.length) return;
-			try {
-				var key = KEY_UNDO + String(cfg.srl);
-				var saved = [];
-				var raw = window.localStorage.getItem(key);
-				if (raw) {
-					var old = JSON.parse(raw);
-					if (old && Array.isArray(old.items)) saved = old.items;
-				}
-				var seen = {};
-				saved.forEach(function (x) { if (x && x.id) seen[x.id] = 1; });
-				removed.forEach(function (it) {
-					if (!it || !it.id || seen[it.id]) return;
-					saved.unshift({ id: it.id, loc: it.loc || '', t: it.t || '', edit: it.edit || '', at: it.at || 0, del: it.del ? 1 : 0 });
-					seen[it.id] = 1;
-				});
-				window.localStorage.setItem(key, JSON.stringify({ at: Date.now(), items: saved.slice(0, MAX_ITEMS) }));
-			} catch (e) {}
-		}
-		function takeUndoSnapshot() {
-			try {
-				var key = KEY_UNDO + String(cfg.srl);
-				var raw = window.localStorage.getItem(key);
-				if (!raw) return [];
-				window.localStorage.removeItem(key);
-				var o = JSON.parse(raw);
-				return (o && Array.isArray(o.items)) ? o.items : [];
-			} catch (e) { return []; }
-		}
-		/* 되돌리기 성공 뒤 자동 삭제했던 메모를 메모판에 다시 넣는다. 넣은 개수를 돌려준다 */
-		function restoreMemoSnapshot() {
-			var saved = takeUndoSnapshot();
-			if (!saved.length) return 0;
-			var have = {};
-			items.forEach(function (it) { have[it.id] = 1; });
-			var added = 0;
-			saved.forEach(function (x) {
-				if (!x || !x.id || have[x.id]) return;
-				var it = normalize(x);
-				it.fresh = false;
-				items.push(it);
-				have[it.id] = 1;
-				added++;
-			});
-			if (added) {
-				items.sort(function (a, b) { return (b.at || 0) - (a.at || 0); });
-				render();
-				scheduleSave(0);
-			}
-			return added;
-		}
-
 		/* 반영 결과 중 그 항목의 모든 곳(replaced >= count)을 다 바꾼 것만 자동 삭제 대상.
 		   '지금 부분만 수정'(replaced 1 < count)은 남은 곳이 있어 메모를 그대로 둔다 */
 		function fullyAppliedIds(results) {
@@ -1459,16 +1557,15 @@
 					setApplyBusy(false);
 					canUndo = false;
 					updateUndoBtn();
+					if (open) setOpen(false, true);
 					if (!json.changed) {
 						setStatus('서버에 저장됨', 'is-ok');
 						toast(json.message || '이미 되돌려진 상태입니다');
 						return;
 					}
-					var added = restoreMemoSnapshot();
 					setStatus('되돌렸습니다', 'is-ok');
-					toast('메모판으로 수정하기 직전으로 되돌렸습니다' + (added ? ' (메모 ' + added + '개 복원)' : '') + '. 새로고침합니다.');
-					if (added) whenSaved(function (ok) { reloadSoon(ok ? 120 : 900); });
-					else reloadSoon(1200);
+					toast('메모판으로 수정하기 직전으로 되돌렸습니다. 새로고침합니다.');
+					reloadSoon(1200);
 				})
 				.catch(function (err) {
 					undoBusy = false;
@@ -1501,6 +1598,7 @@
 					setApplyBusy(false);
 					canUndo = false;
 					updateUndoBtn();
+					if (open) setOpen(false, true);
 					if (!json.changed) {
 						setStatus('서버에 저장됨', 'is-ok');
 						toast(json.message || '이미 그 상태입니다');
@@ -1637,12 +1735,13 @@
 							return false;
 						});
 						if (removed.length) {
-							storeUndoSnapshot(removed);
 							setCount();
 							updateApplyBtn();
 							scheduleSave(0);
 						}
 					}
+					/* v1.3.7: 반영을 마치면 화면 폭과 상관없이 메모판을 닫아 둔다 — 새로고침 뒤에도 다시 열리지 않는다 */
+					setOpen(false, true);
 					setStatus('반영됨 (' + json.changed + '곳)', 'is-ok');
 					toast('게시글에 반영됐습니다 (' + json.changed + '곳)' + (removed.length ? ' · 메모 ' + removed.length + '개 자동 삭제' : '') + '. 새로고침합니다.');
 					if (removed.length) whenSaved(function (ok) { reloadSoon(ok ? 120 : 900); });
@@ -2133,6 +2232,7 @@
 			btn.classList.toggle('on', open);
 			if (open) {
 				updateTop();
+				syncViewport();
 				if (listOnly) setNotesOpen(true);   /* v1.2.9 목록 화면: 열면 바로 게시판 공통 노트 */
 				if (!loaded) load().then(function () { if (open) window.requestAnimationFrame(function () { growAll(); if (listEl) listEl.scrollTop = 0; }); });
 				else window.requestAnimationFrame(function () { growAll(); if (listEl) listEl.scrollTop = 0; });
@@ -2350,6 +2450,68 @@
 			}
 			acceptCapture(cap, { toast: true, clear: true });
 		}
+
+		/* v1.3.9: [루에게] → v1.3.10: [AI에게] — 고른 본문을 작은 .txt 파일로 묶어 폰 공유 시트(Pickle 앱)로 보낸다.
+		   Pickle 은 다른 앱의 공유 시트로 사진·동영상·파일만 받고 글자·링크는 받지 않는다.
+		   파일 내용: [게시판] 글 제목 — N째 줄 / 글 주소 / 빈 줄 / 고른 문장
+		   상대 이름(pickleName)은 스킨 설정 pickle_name(비면 'AI') — 파일 이름·복사 안내 문구에 쓴다. */
+		function ruBoardName() {
+			var n = document.querySelector('.vrs-brand-tx');
+			return n ? (n.textContent || '').replace(/[\s\u00a0]+/g, ' ').trim() : '';
+		}
+		function ruPageUrl() {
+			return location.origin + location.pathname;   /* 앵커·쿼리(?vrs_full=1 등)를 뺀 글 주소 */
+		}
+		function ruShareText() {
+			var board = ruBoardName(), title = pageTitle(), head = '';
+			if (board) head += '[' + board + '] ';
+			if (title) head += title;
+			if (selLine) head += (head ? ' — ' : '') + selLine;
+			return (head ? head + '\n' : '') + ruPageUrl() + '\n\n' + selText + '\n';
+		}
+		function ruSafeName() {
+			var v = pickleName.replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '');
+			return v || 'AI';
+		}
+		function ruFileName() {
+			var n = Number(cfg.srl) || 0, nm = ruSafeName();
+			var base = n > 0 ? (nm + '-' + n) : (nm + '-' + (pageTitle() || '선택').replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 24));
+			return (base || nm) + '.txt';
+		}
+		function copyRuText(text, okMsg, failMsg) {
+			copyForSelection(text, function (ok) {
+				toast(ok === false ? failMsg : okMsg);
+			});
+		}
+		function sendSelectionToRu() {
+			if (!pickleSend || !selText) return;
+			var text = ruShareText();
+			var okMsg = '복사했어요 — ' + pickleName + ' 채팅에 붙여넣으면 돼요';
+			var failMsg = '복사하지 못했어요 — 본문을 길게 눌러 복사해 주세요';
+			var file = null;
+			try { file = new File([text], ruFileName(), { type: 'text/plain' }); } catch (e) { file = null; }
+			/* 휴대폰(터치)에서 파일 공유가 가능할 때만 공유 시트를 띄운다. PC·미지원 환경은 복사 안내 */
+			if (file && isTouchUI() && navigator.share && navigator.canShare) {
+				var can = false;
+				try { can = navigator.canShare({ files: [file] }); } catch (e2) { can = false; }
+				if (can) {
+					try {
+						var p = navigator.share({ files: [file], title: pageTitle() || (pickleName + '에게') });
+						if (p && p.then) {
+							p.then(function () {}, function (err) {
+								if (err && err.name === 'AbortError') return;   /* 공유 시트를 닫은 취소는 조용히 */
+								copyRuText(text, okMsg, failMsg);
+							});
+						}
+						return;
+					} catch (e3) {
+						if (e3 && e3.name === 'AbortError') return;
+						/* 공유 호출이 실패하면 아래 복사 경로로 */
+					}
+				}
+			}
+			copyRuText(text, okMsg, failMsg);
+		}
 		function clearSelection() {
 			try {
 				var sel = window.getSelection ? window.getSelection() : null;
@@ -2425,6 +2587,10 @@
 				selBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });
 				selBtn.addEventListener('click', function (e) { e.preventDefault(); addSelectionToMemo(); });
 			}
+			if (selRuBtn && pickleSend) {
+				selRuBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+				selRuBtn.addEventListener('click', function (e) { e.preventDefault(); sendSelectionToRu(); });
+			}
 			/* 터치: 버튼을 누르는 동안 선택이 풀려도 click 이 가게 한다 */
 			if (selWrap) {
 				selWrap.addEventListener('touchstart', function (e) {
@@ -2448,7 +2614,27 @@
 			updateTop();
 			growAll();
 			shiftAs();
+			syncViewport();
 		});
+
+		/* v1.3.1: 키보드가 올라오고 내려갈 때(visualViewport 변화) 시트 위치·높이를 맞춘다 */
+		if (window.visualViewport) {
+			window.visualViewport.addEventListener('resize', syncViewport);
+			window.visualViewport.addEventListener('scroll', syncViewport);
+		}
+		/* v1.3.1: blur 가 메모판 안을 누른 것인지 바깥을 누른 것인지 가린다(수정 마침 닫기) */
+		document.addEventListener('pointerdown', markDown, true);
+		document.addEventListener('touchstart', markDown, true);
+		document.addEventListener('mousedown', markDown, true);
+		document.addEventListener('click', function (e) {
+			if (!swallowClickUntil || Date.now() > swallowClickUntil) { swallowClickUntil = 0; return; }
+			swallowClickUntil = 0;
+			var t = e.target;
+			if (t && ((panel && panel.contains(t)) || (btn && btn.contains(t)))) return;
+			e.preventDefault();
+			e.stopPropagation();
+			if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+		}, true);
 
 		/* 페이지를 떠나기 직전에 남은 편집을 보낸다 */
 		window.addEventListener('pagehide', function () {
@@ -2506,6 +2692,7 @@
 			if (!loaded) load();
 		}
 		/* 자동 스크롤 퀵메뉴는 이 스크립트보다 늦게 붙을 수 있어 한 번 더 확인한다 */
+		syncViewport();
 		window.setTimeout(shiftAs, 900);
 	}
 

@@ -1,0 +1,80 @@
+@charset "utf-8";
+/* ==========================================================================
+   MH Viewer — 뷰어로 보기(전체 화면) 로그인 팝업 (v1.3.15)
+   상단 바의 [로그인] 버튼(#vrs-loginbtn)이 뷰어 화면 위에 띄운다. (js/login.js)
+   색은 viewer.css 의 --vrs-* 변수를 그대로 쓴다(다크모드 자동).
+   ========================================================================== */
+
+.vrs-lm[hidden] { display: none; }
+.vrs-lm {
+	position: fixed; inset: 0; z-index: 2700;
+	display: flex; align-items: center; justify-content: center;
+	padding: 16px;
+}
+.vrs-lm-bg { position: absolute; inset: 0; background: rgba(15, 12, 8, .45); }
+.vrs-lm-box {
+	position: relative;
+	width: 100%; max-width: 380px; max-height: calc(100vh - 32px);
+	overflow-y: auto;
+	padding: 18px 20px 16px;
+	background: var(--vrs-surface);
+	border: 1px solid var(--vrs-line);
+	border-radius: 16px;
+	box-shadow: var(--vrs-shadow-lg);
+	color: var(--vrs-ink);
+}
+
+.vrs-lm-hd { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.vrs-lm-title { font-size: 1.06em; font-weight: 700; letter-spacing: -.01em; }
+.vrs-lm-x { flex: 0 0 auto; }
+
+.vrs-lm-msg {
+	margin: 0 0 12px; padding: 8px 10px;
+	border: 1px solid rgba(190, 60, 60, .35); border-radius: 9px;
+	background: rgba(190, 60, 60, .08); color: #a53232;
+	font-size: .9em; line-height: 1.5;
+}
+
+.vrs-lm-row { margin-bottom: 10px; }
+.vrs-lm-l { display: block; margin-bottom: 4px; font-size: .86em; color: var(--vrs-ink-2); }
+.vrs-lm-in {
+	width: 100%; height: 42px; padding: 0 12px;
+	border: 1px solid var(--vrs-line); border-radius: 10px;
+	background: var(--vrs-bg); color: var(--vrs-ink);
+	font: inherit; font-size: .97em;
+}
+.vrs-lm-in:focus { outline: none; border-color: var(--vrs-accent); box-shadow: 0 0 0 3px var(--vrs-accent-soft); }
+
+.vrs-lm-keep { display: flex; align-items: center; gap: 6px; margin: 2px 0 12px; font-size: .9em; color: var(--vrs-ink-2); cursor: pointer; }
+.vrs-lm-keep input { width: 16px; height: 16px; accent-color: var(--vrs-accent); }
+
+.vrs .vrs-lm-sub {
+	width: 100%; height: 44px;
+	border: 0; border-radius: 10px;
+	background: var(--vrs-accent); color: var(--vrs-accent-ink);
+	font: inherit; font-size: 1em; font-weight: 700; cursor: pointer;
+}
+.vrs .vrs-lm-sub:hover { filter: brightness(1.05); color: var(--vrs-accent-ink); }
+.vrs .vrs-lm-sub:disabled { opacity: .6; cursor: default; }
+
+.vrs-lm-links { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 12px; font-size: .88em; color: var(--vrs-ink-3); }
+.vrs-lm-links a { color: var(--vrs-ink-2); text-decoration: none; }
+.vrs-lm-links a:hover { color: var(--vrs-accent); text-decoration: underline; }
+
+.vrs-lm-sns { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--vrs-line-2); }
+.vrs-lm-sns-t { margin: 0 0 8px; text-align: center; font-size: .82em; color: var(--vrs-ink-3); }
+.vrs-lm-snsb { display: flex; gap: 6px; }
+.vrs-lm-snsb a {
+	flex: 1; display: block; text-align: center;
+	padding: 8px 4px;
+	border: 1px solid var(--vrs-line); border-radius: 9px;
+	background: var(--vrs-surface-2); color: var(--vrs-ink);
+	font-size: .86em; font-weight: 700; text-decoration: none;
+}
+.vrs-lm-snsb a:hover { border-color: var(--vrs-accent); }
+.vrs-lm-snsb .vrs-lm-kakao { background: #fee500; border-color: #e6cf00; color: #191600; }
+.vrs-lm-snsb .vrs-lm-naver { background: #03c75a; border-color: #02b350; color: #ffffff; }
+.vrs-lm-snsb .vrs-lm-google { background: #ffffff; border-color: #dadce0; color: #3c4043; }
+
+/* 연 팝업 뒤로 본문이 함께 스크롤되지 않게 */
+html.vrs-lm-open, html.vrs-lm-open body { overflow: hidden; }

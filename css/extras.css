@@ -5,6 +5,11 @@
 #vrs-app.vrs-xf .vrs-body *:not(pre):not(code):not(kbd):not(samp):not(svg):not(svg *) {
 	font-family: var(--vrs-xfont) !important;
 }
+/* ---- v1.3.5: 목록 [도구] > 글꼴 — 같은 설정(vrs:type:<mid>)을 목록 화면 전체(게시판 제목·카테고리 탭·관리자 글 묶음·카드 제목·요약)에도 즉시 적용 ---- */
+#vrs-app.vrs-xf .vrs-main,
+#vrs-app.vrs-xf .vrs-main *:not(pre):not(code):not(kbd):not(samp):not(svg):not(svg *) {
+	font-family: var(--vrs-xfont) !important;
+}
 
 /* ---- 본문 검색 표시 (CSS Custom Highlight API: 지원하지 않는 브라우저에서는 그냥 건너뛴다) ---- */
 ::highlight(vrs-find) { background-color: #ffe38a; color: #1d1d1d; }
@@ -16,7 +21,8 @@
 
 /* ---- 도구 패널 (색상 변수는 색 설정 패널 .vrs-ccp 와 똑같이 맞춘다) ---- */
 html.vrs-cc #vrs-app .vrs-xp,
-html.vrs-cc #vrs-app .vrs-xn {
+html.vrs-cc #vrs-app .vrs-xn,
+html.vrs-cc #vrs-app .vrs-tar {
 	--vrs-surface: var(--l-surface);
 	--vrs-surface-2: var(--l-surface-2);
 	--vrs-ink: var(--l-ink);
@@ -29,7 +35,8 @@ html.vrs-cc #vrs-app .vrs-xn {
 	--vrs-accent-ink: var(--l-accent-ink);
 }
 html.vrs-cc.vrs-dark #vrs-app .vrs-xp,
-html.vrs-cc.vrs-dark #vrs-app .vrs-xn {
+html.vrs-cc.vrs-dark #vrs-app .vrs-xn,
+html.vrs-cc.vrs-dark #vrs-app .vrs-tar {
 	--vrs-surface: var(--d-surface);
 	--vrs-surface-2: var(--d-surface-2);
 	--vrs-ink: var(--d-ink);
@@ -68,7 +75,7 @@ html.vrs-xp-open #vrs-app .vrs-hd,
 	flex: 1 1 0; min-width: 0; padding: 6px 4px; border: 0; border-radius: 8px;
 	background: transparent; color: var(--vrs-ink-2); font: inherit; font-size: 13px; cursor: pointer;
 }
-.vrs-xp-tabs button[aria-selected="true"] { background: var(--vrs-accent-soft); color: var(--vrs-accent-ink); font-weight: 600; }
+.vrs-xp-tabs button[aria-selected="true"] { background: var(--vrs-accent-soft); color: var(--vrs-accent); font-weight: 600; }
 .vrs-xp-pane[hidden] { display: none; }
 .vrs-xp-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
 .vrs-xp-in {
@@ -91,7 +98,7 @@ html.vrs-xp-open #vrs-app .vrs-hd,
 	flex: 1 1 0; padding: 7px 4px; border-radius: 8px; border: 1px solid var(--vrs-line);
 	background: var(--vrs-surface); color: var(--vrs-ink-2); font: inherit; font-size: 13px; cursor: pointer;
 }
-.vrs-xp-segb.is-on { background: var(--vrs-accent-soft); color: var(--vrs-accent-ink); border-color: var(--vrs-accent); font-weight: 600; }
+.vrs-xp-segb.is-on { background: var(--vrs-accent-soft); color: var(--vrs-accent); border-color: var(--vrs-accent); font-weight: 600; }
 
 .vrs-xp-list { max-height: 260px; overflow-y: auto; }
 .vrs-xp-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--vrs-line-2); }
@@ -114,26 +121,162 @@ html.vrs-xp-open #vrs-app .vrs-hd,
 }
 .vrs-xn .vrs-xp-primary { background: var(--vrs-accent); color: #fff; border-color: transparent; }
 
+/* ---- v1.3.13: 음성 자동 재생이 막혔을 때 「이어서 듣기」 바 ---- */
+.vrs-tar {
+	position: fixed; left: 50%; transform: translateX(-50%);
+	bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 95;
+	display: flex; align-items: center; justify-content: center; gap: 10px;
+	max-width: calc(100vw - 24px); padding: 10px 12px;
+	border-radius: 14px; border: 1px solid var(--vrs-line);
+	background: var(--vrs-surface-2); color: var(--vrs-ink);
+	box-shadow: var(--vrs-shadow-lg); font-family: var(--vrs-ui-font);
+}
+.vrs-tar .vrs-tar-go {
+	padding: 12px 24px; border-radius: 10px; border: 0;
+	background: var(--vrs-accent); color: #fff;
+	font: inherit; font-size: 17px; font-weight: 700; line-height: 1.3; cursor: pointer;
+}
+.vrs-tar .vrs-tar-go:hover { filter: brightness(1.06); }
+.vrs-tar .vrs-tar-x {
+	padding: 8px 12px; border-radius: 8px; border: 1px solid var(--vrs-line);
+	background: transparent; color: var(--vrs-ink-2);
+	font: inherit; font-size: 13px; line-height: 1.3; cursor: pointer;
+}
+@media (max-width: 420px) {
+	.vrs-tar .vrs-tar-go { padding: 11px 16px; font-size: 16px; }
+}
+
 @media (max-width: 520px) {
 	.vrs-xp { right: 8px; }
 }
 
-/* ---- v0.3.2: 도구 패널 [색] 탭 안으로 옮긴 색 설정 패널(.vrs-ccp) — 팝오버 모양을 벗고 패널 폭에 맞춘다 ---- */
-.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp {
+/* ---- v0.3.2: 도구 패널 [색] 탭 안으로 옮긴 색 설정 패널(.vrs-ccp) — 팝오버 모양을 벗고 패널 폭에 맞춘다 ----
+/* v1.3.5: 목록 [도구] 패널의 [색] 탭(.vrs-lxp-pane[data-lt-pane="color"])에도 같은 규칙을 쓴다 */
+.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp,
+.vrs-lxp-pane[data-lt-pane="color"] .vrs-ccp {
 	position: static; top: auto; right: auto; z-index: auto;
 	width: auto; padding: 0; margin: 0;
 	border: 0; border-radius: 0; background: transparent; box-shadow: none;
 	font-family: inherit; font-size: 14px;
 }
-.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-hd { justify-content: flex-end; margin: 0 0 4px; }
+.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-hd,
+.vrs-lxp-pane[data-lt-pane="color"] .vrs-ccp-hd { justify-content: flex-end; margin: 0 0 4px; }
 .vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-ic,
 .vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-t,
-.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-x { display: none; }
-.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-row { margin-top: 10px; }
-.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-lb { color: var(--vrs-ink-2); }
-.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-msg { margin-top: 8px; }
-.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-warn { margin-top: 8px; }
+.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-x,
+.vrs-lxp-pane[data-lt-pane="color"] .vrs-ccp-ic,
+.vrs-lxp-pane[data-lt-pane="color"] .vrs-ccp-t,
+.vrs-lxp-pane[data-lt-pane="color"] .vrs-ccp-x { display: none; }
+.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-row,
+.vrs-lxp-pane[data-lt-pane="color"] .vrs-ccp-row { margin-top: 10px; }
+.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-lb,
+.vrs-lxp-pane[data-lt-pane="color"] .vrs-ccp-lb { color: var(--vrs-ink-2); }
+.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-msg,
+.vrs-lxp-pane[data-lt-pane="color"] .vrs-ccp-msg { margin-top: 8px; }
+.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-warn,
+.vrs-lxp-pane[data-lt-pane="color"] .vrs-ccp-warn { margin-top: 8px; }
 @media (max-width: 480px) {
-	.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-row { grid-template-columns: 28px minmax(0, 1fr); }
-	.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-row .vrs-ccp-hex { grid-column: 2; justify-self: end; width: 108px; }
+	.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-row,
+	.vrs-lxp-pane[data-lt-pane="color"] .vrs-ccp-row { grid-template-columns: 28px minmax(0, 1fr); }
+	.vrs-xp-pane[data-xp-pane="color"] .vrs-ccp-row .vrs-ccp-hex,
+	.vrs-lxp-pane[data-lt-pane="color"] .vrs-ccp-row .vrs-ccp-hex { grid-column: 2; justify-self: end; width: 108px; }
+}
+
+
+/* ==========================================================================
+   v1.3.3 목록 상단 바 도구 (검색 · 북마크) — js/list_tools.js
+   본문 읽기 도구(.vrs-xp)의 검색·북마크를 목록에서도 쓴다. 읽기(낭독)·오프라인·글꼴은 넣지 않는다.
+   v1.3.3: 별도 도구 줄을 없애고 버튼을 상단 바(.vrs-hd-set) [메모] 왼쪽으로 옮겼다 — 버튼 크기·모양은
+   다른 상단 바 버튼(.vrs-btn)과 같게 두고, 패널(.vrs-lxp)은 상단 바 바로 아래에 펼친다(색 설정 패널 .vrs-ccp 와 같다).
+   ========================================================================== */
+.vrs .vrs-ltool.is-on {
+	color: var(--vrs-accent);
+	background: var(--vrs-accent-soft);
+	border-color: color-mix(in srgb, var(--vrs-accent) 45%, var(--vrs-line));
+}
+.vrs-ltool-n {
+	display: inline-flex; align-items: center; justify-content: center;
+	min-width: 17px; height: 17px; padding: 0 4px; margin-left: -2px;
+	border-radius: 9px; background: var(--vrs-accent); color: #fff;
+	font-size: 10.5px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums;
+}
+.vrs-ltool-n[hidden] { display: none; }
+
+.vrs-lxp {
+	position: absolute; top: calc(100% + 6px); z-index: 60;
+	/* 넓은 화면에서는 상단 바 내용(최대 78rem, 가운데 정렬)의 오른쪽 끝 — 버튼 바로 아래에 맞춘다 */
+	right: max(12px, calc((100% - 78rem) / 2 + 16px));
+	width: min(560px, calc(100% - 24px));
+	padding: 12px 12px 10px;
+	border-radius: 14px; border: 1px solid var(--vrs-line);
+	background: var(--vrs-surface-2); color: var(--vrs-ink);
+	box-shadow: var(--vrs-shadow-lg);
+	font-family: var(--vrs-ui-font); font-size: 14px; line-height: 1.5;
+}
+.vrs-lxp[hidden] { display: none; }
+html.vrs-cc #vrs-app .vrs-lxp {
+	--vrs-surface: var(--l-surface);
+	--vrs-surface-2: var(--l-surface-2);
+	--vrs-ink: var(--l-ink);
+	--vrs-ink-2: var(--l-ink-2);
+	--vrs-ink-3: var(--l-ink-3);
+	--vrs-line: var(--l-line);
+	--vrs-line-2: var(--l-line-2);
+	--vrs-accent: var(--l-accent);
+	--vrs-accent-soft: var(--l-accent-soft);
+	--vrs-accent-ink: var(--l-accent-ink);
+}
+html.vrs-cc.vrs-dark #vrs-app .vrs-lxp {
+	--vrs-surface: var(--d-surface);
+	--vrs-surface-2: var(--d-surface-2);
+	--vrs-ink: var(--d-ink);
+	--vrs-ink-2: var(--d-ink-2);
+	--vrs-ink-3: var(--d-ink-3);
+	--vrs-line: var(--d-line);
+	--vrs-line-2: var(--d-line-2);
+	--vrs-accent: var(--d-accent);
+	--vrs-accent-soft: var(--d-accent-soft);
+	--vrs-accent-ink: var(--d-accent-ink);
+}
+.vrs-lxp-hd { display: flex; align-items: center; justify-content: space-between; margin: 0 0 8px; }
+.vrs-lxp-t { font-size: 15px; }
+.vrs-lxp .vrs-xp-primary { background: var(--vrs-accent); color: #fff; border-color: transparent; }
+.vrs-lxp-pane[hidden] { display: none; }
+.vrs-lxp-list { max-height: min(46vh, 420px); overflow-y: auto; overscroll-behavior: contain; }
+
+.vrs-lxp-doc { padding: 8px 0 6px; border-bottom: 1px solid var(--vrs-line-2); }
+.vrs-lxp-doc:last-child { border-bottom: 0; }
+.vrs-lxp-doc-h { display: flex; flex-direction: column; align-items: flex-start; color: inherit; text-decoration: none; }
+.vrs-lxp-doc-l { font-size: 13.5px; font-weight: 700; color: var(--vrs-ink); }
+.vrs-lxp-doc-h:hover .vrs-lxp-doc-l { color: var(--vrs-accent); }
+.vrs-lxp-doc-t { max-width: 100%; font-size: 12px; color: var(--vrs-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vrs-lxp-tag {
+	margin-top: 2px; padding: 0 6px; border-radius: 6px;
+	border: 1px solid color-mix(in srgb, var(--vrs-accent) 45%, var(--vrs-line));
+	color: var(--vrs-accent); font-size: 11px; font-weight: 700; line-height: 1.5;
+}
+.vrs-lxp-hit { display: flex; align-items: baseline; gap: 8px; padding: 4px 6px; margin: 2px 0; border-radius: 8px; color: inherit; text-decoration: none; }
+.vrs-lxp-hit:hover { background: var(--vrs-surface); }
+.vrs-lxp-hit-l { flex: 0 0 auto; font-size: 11.5px; font-weight: 700; color: var(--vrs-accent); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vrs-lxp-hit-t { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--vrs-ink-2); word-break: break-word; }
+.vrs-lxp-hit-t mark { background: #ffe38a; color: #1d1d1d; border-radius: 3px; padding: 0 1px; }
+.vrs-lxp-more { margin: 2px 0 0; font-size: 12px; color: var(--vrs-ink-3); }
+
+.vrs-lxp-bm { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--vrs-line-2); }
+.vrs-lxp-bm:last-child { border-bottom: 0; }
+.vrs-lxp-bm-a { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; color: inherit; text-decoration: none; }
+.vrs-lxp-bm-l { font-size: 13.5px; font-weight: 700; color: var(--vrs-ink); }
+.vrs-lxp-bm-a:hover .vrs-lxp-bm-l { color: var(--vrs-accent); }
+.vrs-lxp-bm-s { font-size: 12px; color: var(--vrs-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vrs .vrs-lxp-bm-x { flex: 0 0 auto; }
+
+@media (max-width: 720px) {
+	/* 좁은 화면 상단 바: 검색·북마크도 다른 상단 바 버튼처럼 아이콘만 보인다(글자는 title·aria-label 로).
+	   아이콘·배지 사이 간격을 줄여 6개 버튼이 한 줄에 여유 있게 들어간다 */
+	.vrs-hd-set .vrs-ltool { gap: 3px; }
+	.vrs-lxp { right: 8px; padding: 10px 10px 8px; }
+	.vrs-lxp-list { max-height: 52vh; }
+}
+@media (max-width: 360px) {
+	.vrs-ltool-n { min-width: 15px; height: 15px; padding: 0 3px; margin-left: -3px; font-size: 10px; }
 }

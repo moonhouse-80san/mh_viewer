@@ -240,9 +240,11 @@
 /* 본문에서 고른 문장을 담는 떠 있는 버튼 */
 /* v0.3.2: 선택 영역 글자 위에 묻히지 않게 — 본문·메모판(2160)보다 위(z 2700), 불투명 배경 + 테두리·그림자,
    선택 영역 바깥(위/아래)에 뜨고 모바일에서는 손가락으로 누르기 좋게 46px 높이 */
+/* v1.3.9: [메모판에 담기] 옆에 [루에게] 버튼이 붙는다 — 한 줄에 안 들어가면 줄바꿈 */
 .vrs-memo-sel {
 	position: fixed; left: 0; top: 0; z-index: 2700;
 	max-width: calc(100vw - 12px);
+	display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px;
 	pointer-events: auto;
 }
 .vrs-memo-sel[hidden] { display: none; }
@@ -259,6 +261,12 @@
 .vrs .vrs-memo-selb:hover { filter: brightness(1.06); }
 .vrs .vrs-memo-selb:focus-visible { outline: 3px solid var(--vrs-accent); outline-offset: 2px; }
 .vrs .vrs-memo-selb svg { display: block; flex: 0 0 auto; width: 17px; height: 17px; }
+/* v1.3.9: [루에게] 보조 버튼 — 바탕은 테마 표면색, 글자·테두리는 강조색 */
+.vrs .vrs-memo-selb.vrs-memo-selru {
+	background: var(--vrs-surface); color: var(--vrs-accent);
+	border-color: var(--vrs-accent);
+}
+.vrs .vrs-memo-selb.vrs-memo-selru:hover { filter: none; background: var(--vrs-accent-soft); }
 @media (max-width: 720px) {
 	.vrs .vrs-memo-selb { height: 46px; min-width: 44px; padding: 0 18px; font-size: 14px; gap: 7px; }
 	.vrs .vrs-memo-selb svg { width: 18px; height: 18px; }
@@ -275,6 +283,7 @@
 @media (max-width: 1099px) {
 	.vrs-memo {
 		top: auto; left: 0; right: 0; bottom: 0;
+		bottom: var(--vrs-memo-kb, 0px);
 		width: auto; max-width: none;
 		max-height: min(72vh, 560px);
 		max-height: min(72dvh, 560px);
@@ -283,8 +292,13 @@
 		padding-bottom: env(safe-area-inset-bottom, 0px);
 		animation: vrs-memo-up .18s ease-out;
 	}
-	.vrs-memo-list { padding: 8px 10px 12px; }
-	.vrs .vrs-memo-ta { max-height: 34vh; }
+	/* v1.3.1: 키보드가 올라오면 시트를 키보드 위로 올리고 높이를 보이는 영역 안에 맞춘다(js/memo.js syncViewport) */
+	html.vrs-memo-kb .vrs-memo {
+		max-height: calc(var(--vrs-memo-vv, 100dvh) - 8px);
+		padding-bottom: 0;
+	}
+	.vrs-memo-list { padding: 8px 10px calc(14px + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: 14px; }
+	.vrs .vrs-memo-ta { max-height: min(34vh, 34dvh); }
 }
 @keyframes vrs-memo-up {
 	from { transform: translateY(14px); opacity: .6; }
@@ -327,6 +341,7 @@ html.vrs-cc.vrs-dark #vrs-app .vrs-memo-sel {
 }
 /* 색을 바꾼 상태의 메모 추가 버튼 글자색도 테마 accent-ink 를 따르게 */
 html.vrs-cc #vrs-app .vrs-memo-selb { color: var(--vrs-accent-ink); }
+html.vrs-cc #vrs-app .vrs-memo-selb.vrs-memo-selru { color: var(--vrs-accent); }
 
 @media print {
 	.vrs-memo, .vrs-memo-toast, .vrs-memo-sel, .vrs-linenums, .vrs .vrs-memo-tg { display: none !important; }
@@ -353,7 +368,7 @@ html.vrs-cc #vrs-app .vrs-memo-selb { color: var(--vrs-accent-ink); }
 
 
 /* ---- v1.1.1: 지우기(빈칸 삭제) · 반영한 메모 자동 삭제 옵션 · 직전 되돌리기 · 일치 줄 번호 ---- */
-.vrs-memo-lbrow { display: flex; align-items: center; gap: 6px; margin: 6px 2px 3px; }
+.vrs-memo-lbrow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; row-gap: 3px; margin: 6px 2px 3px; }
 .vrs-memo-lbrow .vrs-memo-lb { margin: 0; }
 .vrs-memo-dc {
 	display: inline-flex; align-items: center; gap: 3px; margin-left: auto;
@@ -361,6 +376,13 @@ html.vrs-cc #vrs-app .vrs-memo-selb { color: var(--vrs-accent-ink); }
 }
 .vrs-memo-dc .vrs-memo-delchk { width: 13px; height: 13px; margin: 0; accent-color: var(--vrs-accent); }
 .vrs-memo-dc:has(.vrs-memo-delchk:checked) { color: var(--vrs-lock); font-weight: 700; }
+/* v1.3.7: [같이 채우기] — 지우기 체크박스 오른쪽 나란히 (담글 줄) */
+.vrs-memo-same {
+	display: inline-flex; align-items: center; gap: 3px; margin-left: 0;
+	font-size: 11px; line-height: 1.2; color: var(--vrs-ink-3); cursor: pointer; white-space: nowrap;
+}
+.vrs-memo-same .vrs-memo-samechk { width: 13px; height: 13px; margin: 0; flex: 0 0 auto; accent-color: var(--vrs-accent); }
+.vrs-memo-same:has(.vrs-memo-samechk:checked) { color: var(--vrs-accent); font-weight: 700; }
 .vrs .vrs-memo-ta.vrs-memo-edit:disabled { opacity: .5; background: var(--vrs-surface-2); border-style: dashed; }
 
 .vrs-memo-opts { display: flex; align-items: center; gap: 6px; margin: 0 0 7px; min-width: 0; }
@@ -397,6 +419,9 @@ html.vrs-cc #vrs-app .vrs-memo-selb { color: var(--vrs-accent-ink); }
 .vrs-memo.is-listonly .vrs-memo-ft,
 .vrs-memo.is-listonly .vrs-memo-ap { display: none !important; }
 .vrs-memo.is-notes .vrs-memo-cnt { display: none; }
+/* v1.3.4: 개수 표시가 없는 메모판(목록 전용·노트 모드)에서는 닫기 × 를 헤더 오른쪽 끝으로 */
+.vrs-memo.is-listonly .vrs-memo-x,
+.vrs-memo.is-notes .vrs-memo-x { margin-left: auto; }
 .vrs-memo-list[hidden], .vrs-memo-ft[hidden] { display: none !important; }
 .vrs-memo-notes { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .vrs-memo-notes[hidden] { display: none; }
@@ -495,6 +520,7 @@ html.vrs-cc #vrs-app .vrs-memo-selb { color: var(--vrs-accent-ink); }
 .vrs .vrs-note-act.is-del:hover { color: #c43d3d; }
 .vrs .vrs-note-act svg { display: block; flex: 0 0 auto; }
 @media (max-width: 1099px) {
-	.vrs-memo-notes-list { padding: 0 10px 12px; }
-	.vrs .vrs-note-body { max-height: 34vh; }
+	/* v1.3.1: 긴 노트도 최하단까지 스크롤해 보이게 — 아래 여백(스크롤 패딩)과 키보드 높이 기준 textarea 최대 높이 */
+	.vrs-memo-notes-list { padding: 0 10px calc(16px + env(safe-area-inset-bottom, 0px)); scroll-padding-bottom: 16px; }
+	.vrs .vrs-note-body { max-height: min(34vh, 34dvh, calc(var(--vrs-memo-vv, 100dvh) * .42)); }
 }

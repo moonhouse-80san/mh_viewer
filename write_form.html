@@ -1,4 +1,5 @@
 <include target="_header.html" />
+<load cond="$mi->tag_preset" target="js/tag_preset.js" type="body" />
 <main class="vrs-main vrs-write">
 	<h1 class="vrs-hero-t"><!--@if($oDocument->isExists())-->글 수정<!--@else-->새 글 쓰기<!--@end--></h1>
 <form action="./" method="post" onsubmit="return procFilter(this, window.insert)" class="board_write">
@@ -85,7 +86,7 @@
 			</span>
 			<span class="item">
 				<label for="tags" class="iLabel">{$lang->tag}: {$lang->about_tag}</label>
-				<input type="text" name="tags" id="tags" value="{escape($oDocument->get('tags') ?? '', false)}" class="iText" style="width:300px" title="Tag" />
+				<input type="text" name="tags" id="tags" value="{escape($oDocument->get('tags') ?? '', false)}" class="iText" style="width:300px" title="Tag" data-presets="{escape($mi->tag_preset ?? '')}" />
 			</span>
 		</div>
 		<div class="write_captcha" cond="isset($captcha) && $captcha && $captcha->isTargetAction('document')">

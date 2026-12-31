@@ -1,11 +1,14 @@
 /* MH Viewer — 읽기 도구 (v0.3.0)
    상단 바의 [도구] 버튼 하나에 모아 둔다.
      · 검색      : 본문 안에서 낱말 찾기 (CSS Custom Highlight 로 표시, 본문 DOM 은 건드리지 않는다)
-     · 북마크    : 문단 단위 책갈피. 회원은 resume.php 로 기기 간 동기화, 비회원은 이 브라우저에만
+     · 북마크    : 문단 단위 책갈피. 본문에서 고른(선택한) 글이 있으면 그 문단을 먼저 북마크한다(v1.3.6).
+                   회원은 resume.php 로 기기 간 동기화, 비회원은 이 브라우저에만
      · 글꼴      : 글꼴 종류(명조/고딕)와 줄 간격 — 시스템 글꼴 목록만 써서 외부 글꼴을 받지 않는다
      · 읽기      : 음성으로 읽어주기(speechSynthesis) + 끝까지 읽으면 다음 글로 자동 이동
      · 오프라인  : 이 글을 기기에 저장해 인터넷 없이 다시 읽기 (sw.js 와 함께 동작)
    viewer.js 가 내놓는 window.vrsViewer 창구만 쓴다(문단 목록·이동·현재 위치·진행률).
+   · v1.3.19: '끝까지 읽으면 다음 글로 자동 이동'의 스크롤 판정은 본문을 읽는 상태일 때만 한다.
+     공유·댓글·하단 이동 영역이 화면에 보이거나 메모판·도구 패널 등이 열려 있으면 다음 글로 넘어가지 않는다.
    설정은 localStorage 'vrs:x'(패널 탭·읽어주기)와 'vrs:type:<mid>'(v1.2.10 게시판별 글꼴·줄 간격),
    북마크는 'vrs:bm:<회원>', 오프라인 목록은 'vrs:off'. */
 (function (window, document) {
@@ -373,6 +376,7 @@
 			} else if (BM.u > sv.u) {
 				bmPush();
 			}
+			bmFillLines();
 			markParas();
 			renderBm();
 		}).catch(function () {});
@@ -413,10 +417,93 @@
 		}
 		return best;
 	}
+	/* v1.3.6: 본문에서 글을 골라 둔(selection) 상태에서 [지금 위치에 북마크]를 누르면
+	   커서가 지나간 문단이 아니라 '선택한 글자가 속한 문단'을 북마크한다.
+	   [도구]·[북마크] 버튼을 누르면 브라우저가 선택을 풀 수 있으므로
+	   selectionchange 와 pointerdown(capture) 때마다 선택을 bmSel 에 담아 둔다. */
+	var bmSel = null;
+	function bmSelFromRange() {
+		if (!window.getSelection) return null;
+		var sel = window.getSelection();
+		if (!sel || !sel.rangeCount || sel.isCollapsed) return null;
+		var r = sel.getRangeAt(0);
+		var bodyEl = document.getElementById('vrs-body');
+		if (!bodyEl || !r.startContainer || !bodyEl.contains(r.startContainer)) return null;
+		var text = (r.toString() || '').replace(/\s+/g, ' ').trim();
+		if (!text) return null;
+		var node = r.startContainer, el = (node.nodeType === 1) ? node : node.parentNode;
+		var para = (el && el.closest) ? el.closest('#vrs-body [data-vp]') : null;
+		if (!para) return null;
+		var ps = V.paras(), p = -1;
+		for (var i = 0; i < ps.length; i++) { if (ps[i] === para) { p = i; break; } }
+		if (p < 0) return null;
+		/* 선택이 시작된 줄이 문단 안 어느 높이인지(0~1) — 그 줄로 돌아가게 미세 보정.
+		   책 넘김(쪽) 모드에서는 쪽 번호만 쓰므로 0 으로 둔다. */
+		var q = 0;
+		if (V.mode() !== 'book') {
+			var pr = para.getBoundingClientRect();
+			var rects = r.getClientRects ? r.getClientRects() : null;
+			var fr = (rects && rects.length) ? rects[0] : r.getBoundingClientRect();
+			if (pr.height > 0 && fr && (fr.height > 0 || fr.width > 0)) {
+				q = Math.max(0, Math.min(0.999, ((fr.top + fr.height / 2) - pr.top) / pr.height));
+				q = Math.round(q * 1000) / 1000;
+			}
+		}
+		return { p: p, q: q, text: text };
+	}
+	function bmSnapSel() {
+		var s = bmSelFromRange();
+		if (s) bmSel = s;
+		return !!s;
+	}
+	function bmTrackSelection() {
+		document.addEventListener('selectionchange', function () { bmSnapSel(); });
+		document.addEventListener('pointerdown', function (e) {
+			var t = e.target;
+			/* 본문을 누르면 새로 고르거나 선택을 푸는 것이므로 비운다 */
+			if (t && t.closest && t.closest('#vrs-body')) { bmSel = null; return; }
+			/* 버튼 등을 누르기 직전의 선택을 붙잡아 둔다 */
+			if (bmSnapSel()) return;
+			/* 도구 버튼·패널 안이 아니면 선택이 풀린 것으로 본다 */
+			if (!(t && t.closest && (t.closest('#vrs-xp') || t.closest('#vrs-x-tg')))) bmSel = null;
+		}, true);
+	}
 	function bmInit() {
 		markParas();
+		bmFillLines();
 		bmTrackPointer();
+		bmTrackSelection();
 		if (cfg.loggedIn) bmPull();
+	}
+	/* v1.3.2: 문단 번호(p) ↔ 몇째 줄 — 뷰어가 문단으로 세는 조각 가운데 본문 밖 UI(view_copy·vrs-memo-skip)와
+	   빈 조각을 뺀 순서다(js/memo.js buildLineMap·list_tools.php 와 같은 규칙). 목록 북마크의 "N째줄" 에 쓴다. */
+	function paraIsLine(el) {
+		if (!el) return false;
+		if (el.classList && (el.classList.contains('view_copy') || el.classList.contains('vrs-memo-skip'))) return false;
+		return !!((el.textContent || '').replace(/\s+/g, ''));
+	}
+	function lineOfPara(p) {
+		var ps = V.paras(), n = 0;
+		for (var i = 0; i <= p && i < ps.length; i++) { if (paraIsLine(ps[i])) n++; }
+		return n;
+	}
+	function paraOfLine(line) {
+		var ps = V.paras(), n = 0;
+		for (var i = 0; i < ps.length; i++) {
+			if (paraIsLine(ps[i])) { n++; if (n === line) return i; }
+		}
+		return -1;
+	}
+	/* 예전 북마크(l 없음)에 이 글의 줄 번호를 채워 둔다 */
+	function bmFillLines() {
+		var changed = false;
+		BM.items.forEach(function (b) {
+			if (String(b.srl) === String(cfg.srl) && b.p >= 0 && !(typeof b.l === 'number' && b.l > 0)) {
+				var l = lineOfPara(b.p);
+				if (l > 0) { b.l = l; changed = true; }
+			}
+		});
+		if (changed) bmStore(true);
 	}
 	function markParas() {
 		if (!V) return;
@@ -428,20 +515,30 @@
 	}
 	function bmAdd() {
 		var ps = V.paras();
-		var pp = bmPointerPara(ps);          /* 커서가 가리키던 문단 */
-		var p = (pp >= 0) ? pp : Math.max(0, Math.min(ps.length - 1, V.current()));
-		if (!ps[p]) return;
-		/* 커서가 문단의 어느 높이에 있었는지(0~1) — 같은 문단 안에서도 그 줄로 돌아가게 미세 보정 */
-		var q = 0;
-		if (pp >= 0 && bmPtr) {
-			var pr = ps[p].getBoundingClientRect();
-			var ptop = pr.top + (window.pageYOffset || window.scrollY || 0);
-			if (pr.height > 0) q = Math.max(0, Math.min(1, (bmPtrDocY() - ptop) / pr.height));
-			q = Math.round(q * 1000) / 1000;
+		/* v1.3.6: 본문에 선택된 글이 있으면 그 문단을 먼저 쓴다(없을 때만 커서·화면 위치로 폴백) */
+		var sel = bmSelFromRange();
+		if (sel) bmSel = sel; else sel = bmSel;
+		var pp = -1, p, q = 0, snippet = '';
+		if (sel && ps[sel.p]) {
+			p = sel.p;
+			q = sel.q || 0;
+			snippet = sel.text.replace(/\s+/g, ' ').trim().slice(0, 60);
+		} else {
+			pp = bmPointerPara(ps);          /* 커서가 가리키던 문단 */
+			p = (pp >= 0) ? pp : Math.max(0, Math.min(ps.length - 1, V.current()));
+			if (!ps[p]) return;
+			/* 커서가 문단의 어느 높이에 있었는지(0~1) — 같은 문단 안에서도 그 줄로 돌아가게 미세 보정 */
+			if (pp >= 0 && bmPtr) {
+				var pr = ps[p].getBoundingClientRect();
+				var ptop = pr.top + (window.pageYOffset || window.scrollY || 0);
+				if (pr.height > 0) q = Math.max(0, Math.min(1, (bmPtrDocY() - ptop) / pr.height));
+				q = Math.round(q * 1000) / 1000;
+			}
 		}
-		var snippet = (ps[p].textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+		if (!ps[p]) return;
+		if (!snippet) snippet = (ps[p].textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60);
 		BM.items = BM.items.filter(function (b) { return !(String(b.srl) === String(cfg.srl) && b.p === p); });
-		BM.items.unshift({ id: genId(), srl: Number(cfg.srl), p: p, q: q, t: articleTitle(), s: snippet, url: pathUrl(), at: nowSec() });
+		BM.items.unshift({ id: genId(), srl: Number(cfg.srl), p: p, q: q, l: lineOfPara(p), t: articleTitle(), s: snippet, url: pathUrl(), at: nowSec() });
 		if (BM.items.length > 200) BM.items.length = 200;
 		bmStore(true);
 		markParas();
@@ -492,13 +589,22 @@
 	function bmUiInit() {
 		$('#vrs-xb-add').addEventListener('click', bmAdd);
 	}
+	/* v1.3.2: #vrsp<문단> 또는 #vrsp<문단>.<위치 3자리>(예 #vrsp120.345 → 그 문단의 34.5% 높이),
+	   #vrsln<줄 번호>(목록 검색 결과 — 그 줄). 목록 도구(js/list_tools.js)에서 이 주소로 바로 온다. */
 	function hashJump() {
-		var m = /^#vrsp(\d+)$/.exec(window.location.hash || '');
-		if (!m) return;
-		var idx = parseInt(m[1], 10);
+		var hash = window.location.hash || '';
+		var m = /^#vrsp(\d+)(?:\.(\d{1,4}))?$/.exec(hash);
+		var lm = m ? null : /^#vrsln(\d+)(?:\.(\d{1,4}))?$/.exec(hash);
+		if (!m && !lm) return;
+		var fracStr = m ? (m[2] || '') : (lm[2] || '');
+		var frac = fracStr ? (parseInt(fracStr, 10) / Math.pow(10, fracStr.length)) : 0;
+		if (!(frac > 0 && frac < 1)) frac = 0;
 		/* 이어 읽기 복원이 끝난 뒤에 이동한다 */
 		window.setTimeout(function () {
-			V.goPara(idx, true);
+			var idx = m ? parseInt(m[1], 10) : paraOfLine(parseInt(lm[1], 10));
+			if (idx >= 0) {
+				if (frac > 0 && V.goParaAt) V.goParaAt(idx, frac, true); else V.goPara(idx, true);
+			}
 			try { window.history.replaceState(null, '', pageUrl()); } catch (e) {}
 		}, 900);
 	}
@@ -506,8 +612,8 @@
 	/* ------------------------------------------------------------------ 글꼴·줄 간격 */
 	var FONTS = [
 		{ k: '', n: '기본' },
-		{ k: 'serif', n: '명조', css: '"Noto Serif KR","Nanum Myeongjo","Batang","AppleMyungjo","Source Han Serif K",serif' },
-		{ k: 'sans', n: '고딕', css: '"Noto Sans KR","Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif' }
+		{ k: 'serif', n: '명조', css: '"Noto Serif KR","Noto Serif CJK KR","Nanum Myeongjo","Batang","바탕","AppleMyungjo","Source Han Serif K",serif' },
+		{ k: 'sans', n: '고딕', css: '"Noto Sans KR","Noto Sans CJK KR","Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif' }
 	];
 	var LHS = [{ k: '', n: '기본' }, { k: '1.65', n: '좁게' }, { k: '2.3', n: '넓게' }];
 	var origLH = app.style.getPropertyValue('--vrs-line-height');
@@ -544,6 +650,101 @@
 	var T = { state: 'idle', run: 0, chunks: [], k: 0, curP: -1, voices: [] };
 	var synth = window.speechSynthesis;
 
+	/* v1.3.13: 다음 회차 자동 이어듣기 — 음성이 끝까지 읽혀 넘어갈 때만 sessionStorage 에 표식을 남기고,
+	   다음 회차 readInit() 에서 1회 소비해 문단 0부터 자동 재생을 시도한다. 막히면 큰 「이어서 듣기」 바를 띄운다. */
+	var TTS_NEXT_KEY = 'vrs:ttsAutoNext';
+	var TA = { arm: false, timer: null, bar: null };
+	function ssGet(k) { try { return window.sessionStorage.getItem(k); } catch (e) { return null; } }
+	function ssSet(k, v) { try { window.sessionStorage.setItem(k, v); } catch (e) {} }
+	function ssDel(k) { try { window.sessionStorage.removeItem(k); } catch (e) {} }
+	function ttsNextMark() {
+		var p = '';
+		try {
+			var u = new URL(cfg.nextUrl, window.location.href);
+			if (u.origin === window.location.origin) p = u.pathname + u.search;
+		} catch (e) {}
+		if (p) ssSet(TTS_NEXT_KEY, JSON.stringify({ url: p, ts: Date.now() }));
+	}
+	function ttsNextUnmark() { ssDel(TTS_NEXT_KEY); }
+	function ttsAutoDisarm() {
+		TA.arm = false;
+		if (TA.timer) { window.clearTimeout(TA.timer); TA.timer = null; }
+	}
+	function ttsBarHide() {
+		if (TA.bar && TA.bar.parentNode) TA.bar.parentNode.removeChild(TA.bar);
+		TA.bar = null;
+	}
+	function ttsBarShow() {
+		if (TA.bar) return;
+		var host = document.getElementById('vrs-app') || document.body;
+		var bar = mk('div', 'vrs-tar');
+		bar.id = 'vrs-tts-resume';
+		bar.setAttribute('role', 'region');
+		bar.setAttribute('aria-label', '이어서 듣기');
+		var go = mk('button', 'vrs-tar-go', '▶ 이어서 듣기');
+		var x = mk('button', 'vrs-tar-x', '닫기');
+		go.type = x.type = 'button';
+		go.addEventListener('click', function () {
+			ttsBarHide();
+			T.chunks = chunkify(0);
+			T.k = 0;
+			if (!T.chunks.length) return;
+			T.state = 'play';
+			ttsLabel();
+			ttsGo();
+		});
+		x.addEventListener('click', ttsBarHide);
+		bar.appendChild(go);
+		bar.appendChild(x);
+		host.appendChild(bar);
+		TA.bar = bar;
+	}
+	function ttsAutoOk() {
+		ttsAutoDisarm();
+		ttsBarHide();
+	}
+	function ttsAutoFail() {
+		ttsAutoDisarm();
+		T.state = 'idle';
+		T.run++;
+		try { if (synth) synth.cancel(); } catch (e) {}
+		ttsUnmark();
+		ttsLabel();
+		ttsBarShow();
+	}
+	function ttsResumeTry() {
+		if (T.state === 'play') return;
+		var ch = chunkify(0);
+		if (!ch.length) return;
+		T.chunks = ch;
+		T.k = 0;
+		T.state = 'play';
+		ttsLabel();
+		TA.arm = true;
+		if (TA.timer) window.clearTimeout(TA.timer);
+		TA.timer = window.setTimeout(function () {
+			TA.timer = null;
+			if (!TA.arm) return;
+			var sp = false;
+			try { sp = !!(synth && synth.speaking); } catch (e) {}
+			if (sp) ttsAutoOk(); else ttsAutoFail();
+		}, 900);
+		ttsGo();
+	}
+	function ttsResumeInit() {
+		var raw = ssGet(TTS_NEXT_KEY);
+		if (raw == null) return;
+		ssDel(TTS_NEXT_KEY);	/* 1회 소비 */
+		if (!synth || !window.SpeechSynthesisUtterance) return;
+		var o = null;
+		try { o = JSON.parse(raw); } catch (e) { return; }
+		if (!o || typeof o !== 'object') return;
+		var age = Date.now() - (Number(o.ts) || 0);
+		if (age < -5000 || age > 30000) return;
+		if (o.url !== pathUrl()) return;
+		ttsResumeTry();
+	}
+
 	function hardSplit(s) {
 		var out = [];
 		while (s.length > 200) {
@@ -555,11 +756,22 @@
 		if (s.trim()) out.push(s);
 		return out;
 	}
+	/* v1.3.13: 읽어줄 본문 문단인지 가린다 — 본문이 아닌 버튼·도구 상자(글 복사 등)와
+	   기호만 남은 구분줄(＊ ＊ ＊), 화 끝 안내문은 읽지 않는다 */
+	var TTS_SKIP_SEL = '.view_copy, .vrs-tags, .vrs-files, .vrs-starpoint, .vrs-article-hd, .vrs-article-ft, .vrs-draft, .vrs-locked, .vrs-toast, .vrs-pager-sm, .vrs-btn, button, script, style, noscript';
+	function ttsProseOk(el, t) {
+		if (!el) return false;
+		if (el.closest && el.closest(TTS_SKIP_SEL)) return false;
+		if (!/[\uac00-\ud7a3\u4e00-\u9fffA-Za-z0-9]/.test(t)) return false;	/* ＊ ＊ ＊ 처럼 기호만 있는 문단 */
+		if (/^[\s\u2014\u2013\-\u00b7\u2022]*다음\s*화에\s*계속[\s\u2014\u2013\-\u00b7\u2022]*$/.test(t)) return false;
+		return true;
+	}
 	function chunkify(from) {
 		var out = [], ps = V.paras();
 		for (var i = from; i < ps.length; i++) {
 			var t = (ps[i].textContent || '').replace(/\s+/g, ' ').trim();
 			if (!t) continue;
+			if (!ttsProseOk(ps[i], t)) continue;
 			var parts = t.match(/[^.!?。…]+[.!?。…]*["'”’)]*\s*/g) || [t];
 			var buf = '';
 			parts.forEach(function (s) {
@@ -602,9 +814,16 @@
 		u.lang = v ? v.lang : 'ko-KR';
 		if (v) u.voice = v;
 		u.rate = X.rate || 1;
+		u.onstart = function () { if (run !== T.run) return; if (TA.arm) ttsAutoOk(); };
 		u.onend = function () { if (run !== T.run) return; T.k++; ttsSpeak(); };
 		u.onerror = function (e) {
 			if (run !== T.run) return;
+			if (TA.arm) {
+				var er = e && e.error;
+				if (er === 'interrupted' || er === 'canceled') return;
+				ttsAutoFail();
+				return;
+			}
 			if (e && (e.error === 'interrupted' || e.error === 'canceled')) return;
 			T.k++; ttsSpeak();
 		};
@@ -618,23 +837,27 @@
 	function ttsFinish() {
 		T.state = 'idle';
 		T.run++;
+		ttsAutoDisarm();
 		ttsUnmark();
 		ttsLabel();
-		if (X.next) autoNextBegin(true);
+		if (X.next) { ttsNextMark(); autoNextBegin(true, true); }	/* v1.3.13: 스무로그 자동 이동 상자가 먼저 떠 있어도 음성이 끝까지 읽혔으면 표식을 남긴다 */
 	}
 	function ttsToggle() {
+		ttsAutoDisarm();
 		if (T.state === 'play') { T.state = 'pause'; T.run++; synth.cancel(); ttsLabel(); return; }
-		if (T.state === 'pause') { T.state = 'play'; ttsLabel(); ttsGo(); return; }
+		if (T.state === 'pause') { T.state = 'play'; ttsLabel(); ttsBarHide(); ttsGo(); return; }
 		T.chunks = chunkify(Math.max(0, V.current()));
 		T.k = 0;
 		if (!T.chunks.length) return;
 		T.state = 'play';
 		ttsLabel();
+		ttsBarHide();
 		ttsGo();
 	}
 	function ttsStop() {
 		T.state = 'idle';
 		T.run++;
+		ttsAutoDisarm();
 		synth.cancel();
 		ttsUnmark();
 		ttsLabel();
@@ -647,7 +870,7 @@
 		chk.disabled = !cfg.nextUrl;
 		chk.addEventListener('change', function () {
 			X.next = chk.checked; saveX();
-			if (X.next) autoNextArm(); else autoNextCancel(true);
+			if (X.next) autoNextArm(); else { ttsNextUnmark(); autoNextCancel(true); }
 		});
 
 		var rateSel = $('#vrs-xr-rate'), voiceSel = $('#vrs-xr-voice');
@@ -661,25 +884,46 @@
 			note.textContent = '이 브라우저는 읽어주기를 지원하지 않습니다.';
 			$('#vrs-xr-ctl').hidden = true;
 			rateSel.disabled = voiceSel.disabled = true;
+			ttsResumeInit();	/* 표식만 소비하고 재생은 하지 않는다 */
 			return;
 		}
-		function loadVoices() {
-			var all = synth.getVoices() || [];
-			T.voices = all.filter(function (v) { return /^ko/i.test(v.lang); });
-			voiceSel.textContent = '';
-			if (!T.voices.length) {
-				voiceSel.appendChild(mk('option', '', '기본'));
-				note.textContent = '한국어 목소리를 찾지 못했습니다. 기기 설정에서 한국어 음성을 설치하면 더 자연스럽게 들립니다.';
-				return;
-			}
-			note.textContent = '';
-			T.voices.forEach(function (v) {
-				var o = mk('option', '', v.name);
-				o.value = v.voiceURI;
-				if (X.voice === v.voiceURI) o.selected = true;
-				voiceSel.appendChild(o);
-			});
+	/* v1.3.13: 목소리 이름으로 성별을 짐작해 라벨에 붙인다(Web Speech API 에는 성별 속성이 없다).
+	   이름이 모호하면 붙이지 않고 원래 이름만 보여 준다. */
+	var VOICE_F = /(heami|sun\s*-?\s*hi|yuna|sora|seoyeon|seo\s*hyeon|soon\s*bok|yu\s*jin|ji\s*min|ji\s*yun|na\s*rae|female|여성|ko[-_]kr[-_]x[-_]ism)/i;
+	var VOICE_M = /(in\s*joon|hyun\s*su|bong\s*jin|gook\s*min|jun\s*ho|jin\s*ho|min\s*ho|\bmale\b|남성|\bgrant\b)/i;
+	function voiceGender(name) {
+		if (!name) return '';
+		if (VOICE_F.test(name)) return '여성';
+		if (VOICE_M.test(name)) return '남성';
+		return '';
+	}
+	function voiceRank(name) {
+		var g = voiceGender(name);
+		return g === '여성' ? 0 : (g === '남성' ? 1 : 2);
+	}
+	function loadVoices() {
+		var all = synth.getVoices() || [];
+		T.voices = all.filter(function (v) { return /^ko($|[-_])/i.test(v.lang); });	/* v1.3.13: kok-IN 같은 다른 언어를 걸러 낸다 */
+		voiceSel.textContent = '';
+		if (!T.voices.length) {
+			voiceSel.appendChild(mk('option', '', '기본'));
+			note.textContent = '한국어 목소리를 찾지 못했습니다. 기기 설정에서 한국어 음성을 설치하면 더 자연스럽게 들립니다.';
+			return;
 		}
+		note.textContent = '';
+		T.voices.sort(function (a, b) {
+			var ra = voiceRank(a.name), rb = voiceRank(b.name);
+			if (ra !== rb) return ra - rb;
+			return String(a.name || '').localeCompare(String(b.name || ''));
+		});
+		T.voices.forEach(function (v) {
+			var g = voiceGender(v.name);
+			var o = mk('option', '', (g ? '[' + g + '] ' : '') + v.name);
+			o.value = v.voiceURI;
+			if (X.voice === v.voiceURI) o.selected = true;
+			voiceSel.appendChild(o);
+		});
+	}
 		loadVoices();
 		if (synth.addEventListener) synth.addEventListener('voiceschanged', loadVoices);
 		rateSel.addEventListener('change', function () {
@@ -692,6 +936,7 @@
 		});
 		$('#vrs-xr-play').addEventListener('click', ttsToggle);
 		$('#vrs-xr-stop').addEventListener('click', ttsStop);
+		ttsResumeInit();
 	}
 
 	/* ------------------------------------------------------------------ 자동 다음 글 */
@@ -699,6 +944,31 @@
 
 	function nextOk() {
 		try { return !!cfg.nextUrl && new URL(cfg.nextUrl, window.location.href).origin === window.location.origin; } catch (e) { return false; }
+	}
+	/* v1.3.19: 지금이 '읽기 상태'인지 — 책 넘김은 늘 읽기 상태.
+	   스크롤 모드에서는 본문 아래의 공유·댓글·하단 영역이 화면에 들어오거나
+	   메모판·읽기 도구·목록 서랍·대화상자가 열려 있으면 읽기 상태가 아니다. */
+	function isReadingArea() {
+		if (V && V.mode && V.mode() === 'book') return true;
+		var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+		if (!vh) return true;
+		var blockers = document.querySelectorAll('.vrs-share, .vrs-comments, .fbFooter, #vrs-memo, #vrs-drawer, #vrs-login-modal, #vrs-color-panel, #vrs-lxp, .vrs-write, dialog[open]');
+		for (var i = 0; i < blockers.length; i++) {
+			var el = blockers[i];
+			if (!el || el.hidden) continue;
+			var cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+			if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) continue;
+			var r = el.getBoundingClientRect();
+			if (r.width <= 0 || r.height <= 0) continue;
+			var isBelow = el.classList && (el.classList.contains('vrs-share') || el.classList.contains('vrs-comments') || el.classList.contains('fbFooter'));
+			if (isBelow) {
+				if (r.top < vh && r.bottom > 0) return false;   /* 공유·댓글·하단 영역이 화면에 보임 */
+			} else {
+				return false;   /* 열려 있는 패널·대화상자 */
+			}
+		}
+		if (panel && !panel.hidden) return false;
+		return true;
 	}
 	function autoNextInit() {
 		if (X.next) autoNextArm();
@@ -716,7 +986,7 @@
 			var ae = document.activeElement;
 			if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
 			var dwell = Date.now() - AN.t0;
-			if (r >= 0.995 && dwell > 6000 && (AN.seenLow || dwell > 15000)) autoNextBegin(false);
+			if (r >= 0.995 && dwell > 6000 && (AN.seenLow || dwell > 15000) && isReadingArea()) autoNextBegin(false);
 		}, 600);
 	}
 	function autoNextCancel(disarm) {
@@ -726,6 +996,8 @@
 		document.removeEventListener('keydown', autoNextAbort, true);
 		document.removeEventListener('wheel', autoNextAbort, true);
 		document.removeEventListener('touchmove', autoNextAbort, true);
+		document.removeEventListener('pointerdown', autoNextAbort, true);
+		window.removeEventListener('scroll', autoNextAbort, true);
 		if (disarm) {
 			if (AN.timer) { window.clearInterval(AN.timer); AN.timer = null; }
 			AN.armed = false;
@@ -734,11 +1006,13 @@
 	function autoNextAbort(e) {
 		if (AN.box && e && e.target && AN.box.contains(e.target)) return;
 		AN.done = true;	/* 이 화면에서는 다시 묻지 않는다 */
+		ttsNextUnmark();	/* v1.3.13: 취소하면 이어듣기 표식도 지운다 */
 		autoNextCancel(true);
 	}
-	function autoNextBegin(force) {
+	function autoNextBegin(force, fromTts) {
 		if (AN.box || !nextOk() || (!force && AN.done)) return;
 		AN.done = true;
+		if (fromTts) ttsNextMark();	/* v1.3.13: 음성이 끝까지 읽혀 넘어갈 때만 표식을 남긴다 */
 		AN.left = 5;
 		AN.box = mk('div', 'vrs-xn');
 		AN.box.setAttribute('role', 'alert');
@@ -752,8 +1026,9 @@
 		function leave() { autoNextCancel(true); window.location.href = cfg.nextUrl; }
 		paint();
 		go.addEventListener('click', leave);
-		no.addEventListener('click', function () { autoNextCancel(true); });
+		no.addEventListener('click', function () { ttsNextUnmark(); autoNextCancel(true); });
 		AN.tick = window.setInterval(function () {
+			if (!isReadingArea()) { autoNextCancel(true); return; }
 			AN.left--;
 			if (AN.left <= 0) { leave(); return; }
 			paint();
@@ -761,6 +1036,8 @@
 		document.addEventListener('keydown', autoNextAbort, true);
 		document.addEventListener('wheel', autoNextAbort, true);
 		document.addEventListener('touchmove', autoNextAbort, true);
+		document.addEventListener('pointerdown', autoNextAbort, true);
+		window.addEventListener('scroll', autoNextAbort, true);
 	}
 
 	/* ------------------------------------------------------------------ 오프라인 저장 */

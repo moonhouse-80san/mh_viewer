@@ -61,7 +61,7 @@
 	--vrs-font: 17px;
 	--vrs-line-height: 1.95;
 	--vrs-ui-font: "NanumSquareNeo", "Noto Sans KR", "Apple SD Gothic Neo", "맑은 고딕", sans-serif;
-	--vrs-read-font: "Noto Serif KR", "Nanum Myeongjo", "Apple SD Gothic Neo", "맑은 고딕", serif;
+	--vrs-read-font: var(--vrs-ui-font);
 
 	color-scheme: light;
 	display: block;
@@ -389,6 +389,13 @@ html.vrs-cc #vrs-app .vrs-btn.vrs-fullbtn.on {
 .vrs-hd-set { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; margin-left: auto; }
 /* 상단 바 항목은 줄어들지 않는다 — flex-shrink 로 폭이 0 이 되면 브랜드 책 아이콘이 이웃한 스크롤 버튼 위로 넘쳐 두 아이콘이 겹쳐 보인다 */
 .vrs-hd-set > * { flex: 0 0 auto; }
+/* v1.3.14 뷰어로 보기(전체 화면) 상단 바의 로그인/로그아웃 버튼 — PC 는 아이콘+글자, 휴대폰은 아이콘만(v1.3.15) */
+@media (max-width: 720px) {
+	.vrs .vrs-hd-set .vrs-authbtn { width: 30px; padding: 0; gap: 0; }
+}
+@media (max-width: 360px) {
+	.vrs .vrs-hd-set .vrs-authbtn { width: 28px; }
+}
 .vrs-font-lv { min-width: 2ch; text-align: center; font-size: 12px; color: var(--vrs-ink-3); font-variant-numeric: tabular-nums; }
 /* 모바일: 버튼이 하나 늘어난 뷰어로 보기 버튼까지 360px 폭에 들어가도록 간격·패딩을 조금 줄인다 */
 @media (max-width: 720px) {
@@ -997,11 +1004,13 @@ html:not(.vrs-ls-line) .vrs-card-m > .vrs-pgd-m { display: inline-block; }
 }
 @media (max-width: 768px) { .vrs-body { font-size: calc(var(--vrs-font) + 1px); } }
 /* 라이믹스 코어 규칙(.rhymix_content/.xe_content { font-size: 14px; line-height: 160% })이
-   본문 래퍼에 직접 걸려 글자 크기·줄 높이가 고정되는 것을 풀어 준다. */
+   본문 래퍼에 직접 걸려 글자 크기·줄 높이가 고정되는 것을 풀어 준다.
+   사이트 스킨의 본문 글꼴(NEXON Lv2 Gothic 등)이 .vrs-body 의 읽기 글꼴을 덮지 않게 한다. */
 .vrs-body > .rhymix_content,
 .vrs-body > .xe_content {
 	font-size: inherit;
 	line-height: inherit;
+	font-family: var(--vrs-read-font) !important;
 }
 .vrs-body .rhymix_content p,
 .vrs-body .xe_content p,
@@ -1590,6 +1599,35 @@ html.vrs-fb-js .vrs-comments:not(.vrs-fb-open) .vrs-fbpanel { display: none; }
 /* write_form.html 의 인라인 width:300px 을 덮어 태그 입력칸을 넓힌다 */
 .vrs-write .write_author input#tags { width: min(560px, calc(100vw - 90px)) !important; }
 
+/* 글쓰기 > 자주 쓰는 태그 목록 (skin.xml: tag_preset — 자체 스크립트와 tag_preset 애드온 공통) */
+.vrs-write .write_author .tag_preset_box,
+.vrs-write .write_author .tpa_box {
+	flex: 0 0 100%; width: 100%; margin: 2px 0 0; padding: 10px;
+	border: 1px solid var(--vrs-line-2); border-radius: 10px; background: var(--vrs-surface-2);
+}
+.vrs-write .write_author .tag_preset_list,
+.vrs-write .write_author .tpa_list { display: flex; flex-wrap: wrap; gap: 6px; }
+.vrs-write .write_author .tag_preset_item,
+.vrs-write .write_author .tpa_item {
+	padding: 5px 11px; border: 1px solid var(--vrs-line); border-radius: 999px;
+	background: var(--vrs-surface); color: var(--vrs-ink-2);
+	font-family: var(--vrs-ui-font); font-size: 13px; line-height: 1.4; cursor: pointer;
+}
+.vrs-write .write_author .tag_preset_item:hover,
+.vrs-write .write_author .tpa_item:hover { border-color: var(--vrs-ink-3); color: var(--vrs-ink); }
+.vrs-write .write_author .tag_preset_item.on,
+.vrs-write .write_author .tpa_item.on { border-color: var(--vrs-accent); background: var(--vrs-accent); color: var(--vrs-accent-ink); }
+.vrs-write .write_author .tag_preset_close,
+.vrs-write .write_author .tpa_close {
+	display: block; margin: 8px 0 0 auto; padding: 3px 10px;
+	border: 1px solid var(--vrs-line); border-radius: 6px;
+	background: var(--vrs-surface); color: var(--vrs-ink-2);
+	font-family: var(--vrs-ui-font); font-size: 12px; line-height: 1.4; cursor: pointer;
+}
+.vrs-write .write_author .tag_preset_close:hover,
+.vrs-write .write_author .tpa_close:hover { background: var(--vrs-surface-2); }
+.vrs-write .write_author .tpa_label { display: block; margin: 0 0 4px; color: var(--vrs-ink-3); font-size: 12px; }
+
 .vrs-write .write_option .iCheck,
 .vrs .feedback .write_author .iCheck { width: 16px; height: 16px; accent-color: var(--vrs-accent); }
 
@@ -2020,6 +2058,8 @@ html.vrs-ls-line .vrs-card-chk { top: 50%; right: 2px; transform: translateY(-50
 	font-family: var(--vrs-ui-font); font-size: 12px; font-weight: 800; line-height: 1;
 	color: #fff; background: var(--vrs-ink-3);
 }
+.vrs .vrs-share-b.is-copy .vrs-share-ic svg { width: 13px; height: 13px; }
+.vrs .vrs-share-b.is-ai .vrs-share-ic { background: var(--vrs-accent); color: var(--vrs-accent-ink); font-size: 10px; letter-spacing: -.4px; }
 .vrs .vrs-share-b.is-x .vrs-share-ic { background: #111; color: #fff; }
 .vrs .vrs-share-b.is-fb .vrs-share-ic { background: #1877f2; }
 .vrs .vrs-share-b.is-band .vrs-share-ic { background: #00c73c; }

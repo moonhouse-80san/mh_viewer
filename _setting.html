@@ -22,6 +22,7 @@
 	$vrs_card_thumb_show = ((string)$mi->card_thumb !== 'N');
 	/* v1.2.2: 목록 진행 상태 표시 — Y 출력(진행바·퍼센트, 기본), N 출력 안 함, D 점 */
 	if(!isset($mi->list_progress) || !in_array((string)$mi->list_progress, array('Y','N','D'), true)) $mi->list_progress = 'Y';
+	if(!isset($mi->tag_preset)) $mi->tag_preset = '';
 	if(!isset($mi->show_admin_panel) || $mi->show_admin_panel === '') $mi->show_admin_panel = 'Y';
 	if(!isset($mi->admin_status) || trim((string)$mi->admin_status) === '') $mi->admin_status = 'PRIVATE';
 	if(!isset($mi->accent)) $mi->accent = '';
@@ -46,6 +47,14 @@
 	if(!isset($mi->star_point) || !in_array((string)$mi->star_point, array('Y','N'), true)) $mi->star_point = 'N';
 	if(!isset($mi->starpoint_skin) || !in_array((string)$mi->starpoint_skin, array('simple','default'), true)) $mi->starpoint_skin = 'simple';
 	if(!isset($mi->kakao_key)) $mi->kakao_key = '';
+	/* v1.3.10: AI에게 보내기 — 본문 선택 막대의 보내기 버튼은 pickle_send=Y 일 때만(기본 출력 안 함), 이름은 pickle_name(비면 'AI') */
+	$vrs_pickle_send = (isset($mi->pickle_send) && (string)$mi->pickle_send === 'Y');
+	$vrs_pickle_send_json = $vrs_pickle_send ? 'true' : 'false';
+	$vrs_pickle_name = isset($mi->pickle_name) ? trim(strip_tags((string)$mi->pickle_name)) : '';
+	$vrs_pickle_name = trim(preg_replace('/\s+/u', ' ', $vrs_pickle_name));
+	if($vrs_pickle_name === '') $vrs_pickle_name = 'AI';
+	$vrs_pickle_name_json = json_encode($vrs_pickle_name, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+	$vrs_pickle_name_html = htmlspecialchars($vrs_pickle_name, ENT_QUOTES, 'UTF-8');
 
 	/* 자동 스크롤 (스킨 자체 기능 — 글 화면의 '스크롤' 읽기 모드에서만 동작) */
 	if(!isset($mi->autoscroll_use) || !in_array((string)$mi->autoscroll_use, array('Y','N'), true)) $mi->autoscroll_use = 'Y';

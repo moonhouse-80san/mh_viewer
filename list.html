@@ -125,6 +125,29 @@
 				$vrs_lu_out = DocumentModel::getDocumentList($vrs_lu_args, $vrs_lu_ex, true);
 				if ($vrs_lu_out->toBool() && is_array($vrs_lu_out->data)) $document_list = $vrs_lu_out->data;
 			endif;
+			/* v1.3.12: 좌측 글 목록 서랍의 쪽 이동 — 서랍이 부르는 목록 요청(X-Vrs-Drawer: 1, js/viewer.js loadDrawerPage)에만
+			   관리자는 PRIVATE(관리자 전용) 글까지 넣어 그 쪽의 목록과 쪽 번호를 서랍($vrs_pg_out)과 똑같이 맞춘다.
+			   관리자가 아니면 이 처리를 하지 않는다(PRIVATE 글 절대 노출 안 함). 주소에 붙는 값이 아니라 헤더라 다른 링크에 새지 않는다. */
+			if ($vrs_is_manager && isset($_SERVER['HTTP_X_VRS_DRAWER']) && (string)$_SERVER['HTTP_X_VRS_DRAWER'] === '1' && (!isset($grant->list) || $grant->list)
+				&& (string)Context::get('category') === '' && (string)Context::get('search_keyword') === '' && (int)Context::get('member_srl') === 0) :
+				$vrs_dp_args = new stdClass();
+				$vrs_dp_args->module_srl = (int)$module_info->module_srl;
+				$vrs_dp_args->page = (intval(Context::get('page')) > 0) ? intval(Context::get('page')) : 1;
+				$vrs_dp_args->list_count = 20;
+				$vrs_dp_args->page_count = 5;
+				$vrs_dp_args->sort_index = $vrs_sort_idx_def;
+				$vrs_dp_args->order_type = $vrs_sort_def;
+				$vrs_dp_args->statusList = array('PUBLIC', 'SECRET', 'PRIVATE');
+				$vrs_dp_args->isExtraVars = false;
+				$vrs_dp_out = DocumentModel::getDocumentList($vrs_dp_args, true, false);
+				if ($vrs_dp_out->toBool() && is_array($vrs_dp_out->data) && !empty($vrs_dp_out->page_navigation)) :
+					$document_list = $vrs_dp_out->data;
+					$page = (int)$vrs_dp_args->page;
+					$page_navigation = $vrs_dp_out->page_navigation;
+					$total_count = (int)$vrs_dp_out->total_count;
+					$total_page = (int)$vrs_dp_out->total_page;
+				endif;
+			endif;
 			/* 글 번호(v0.3.9): 1장 一화가 1번. 1~6장 분류의 회차 글만 세고 별첨·전개도는 건너뛴다.
 			   비공개(관리자 전용) 회차까지 세야 나중에 배포해도 번호가 밀리지 않는다. */
 			$vrs_ep_no = array();
@@ -244,6 +267,10 @@
 			</script>
 		</section>
 
+		<!-- v1.3.3: 목록의 검색·북마크 버튼은 상단 바(_header.html) [메모] 왼쪽으로 옮기고, 열리는 패널(#vrs-lxp)도 상단 바 아래에 둔다.
+		     아래 별도 도구 줄은 없앴다. 검색 결과의 줄을 누르면 그 글의 그 줄(#vrsln<줄>)로,
+		     북마크를 누르면 그 문단(#vrsp<문단>.<위치>)으로 바로 간다(동작 js/list_tools.js, 서버 list_tools.php). -->
+
 		<!--@if($vrs_is_manager && $mi->show_admin_panel == 'Y')-->
 		{@
 			$vrs_adm_args = new stdClass();
@@ -362,7 +389,7 @@
 					<p class="vrs-card-chips" cond="$vrs_list_cate_show && $vrs_cd_cat">
 						<span class="vrs-card-chip-cate<!--@if($vrs_cd_cc)--> vrs-has-cat<!--@end-->" cond="$vrs_list_cate_show && $vrs_cd_cat"{$vrs_cd_chip_attr} data-cat-url="{getUrl('category', $vrs_cd_cat->category_srl, 'page', '', 'document_srl', '')}" tabindex="0" role="link" aria-label="분류 {$vrs_cd_cat->title}만 모아보기">{$vrs_cd_cat->title}</span>
 					</p>
-					<h2 class="vrs-card-t"><span class="vrs-card-no" cond="isset($vrs_ep_no[$document->document_srl])">{$vrs_ep_no[$document->document_srl]}</span><span class="vrs-pgd vrs-pgd-t" cond="$vrs_list_progress_dot" data-pgd="{$document->document_srl}" aria-hidden="true"></span><span class="vrs-card-cate" cond="$vrs_list_cate_show && $vrs_cd_cat"{$vrs_cate_attr}>{$vrs_cd_cat->title}</span>{$document->getTitle(140)}</h2>
+					<h2 class="vrs-card-t"><span class="vrs-card-no" cond="isset($vrs_ep_no[$document->document_srl])">{$vrs_ep_no[$document->document_srl]}</span><!--@if($document->get('status') === 'PRIVATE')--><svg class="vrs-card-lk" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style="display:inline-block;vertical-align:-2px;margin-right:4px;color:var(--vrs-lock)"><use href="#vrs-i-lock"></use></svg><!--@end--><span class="vrs-pgd vrs-pgd-t" cond="$vrs_list_progress_dot" data-pgd="{$document->document_srl}" aria-hidden="true"></span><span class="vrs-card-cate" cond="$vrs_list_cate_show && $vrs_cd_cat"{$vrs_cate_attr}>{$vrs_cd_cat->title}</span>{$document->getTitle(140)}</h2>
 					<p class="vrs-card-sum" cond="$document->getSummary(480)">{$document->getSummary(480)}</p>
 					<p class="vrs-card-m">
 						<span class="vrs-card-u{$vrs_cd_mcls}" cond="$vrs_list_author_show && $document->getNickName()"><img class="vrs-card-gim" cond="$vrs_cd_gim && $vrs_cd_gim->src" src="{$vrs_cd_gim->src}" alt="{$vrs_cd_gim->title}" title="{$vrs_cd_gim->title}" />{$document->getNickName()}</span>
